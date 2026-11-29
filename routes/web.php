@@ -15,6 +15,9 @@ use App\Http\Middleware\EnsurePhone;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/produk', [HomeController::class, 'products'])->name('produk');
 
+// Webhook Midtrans (dipanggil server Midtrans, bukan pengguna; bebas CSRF di bootstrap/app.php)
+Route::post('/midtrans/callback', [ReservationController::class, 'callback'])->name('midtrans.callback');
+
 // Tamu
 Route::middleware('guest')->group(function () {
     Route::get('/masuk', [AuthController::class, 'showLogin'])->name('login');
@@ -39,6 +42,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/riwayat', [ReservationController::class, 'index'])->name('riwayat');
         Route::patch('/riwayat/{reservation}/batal', [ReservationController::class, 'cancel'])->name('riwayat.batal');
+        Route::post('/riwayat/{reservation}/bayar', [ReservationController::class, 'bayar'])->name('riwayat.bayar');
+        Route::post('/riwayat/{reservation}/cek-bayar', [ReservationController::class, 'cekBayar'])->name('riwayat.cek');
     });
 });
 
