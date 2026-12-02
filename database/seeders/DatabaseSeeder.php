@@ -25,7 +25,7 @@ class DatabaseSeeder extends Seeder
 
         $layanan = [
             ['Ganti oli', 85000], ['Servis berkala', 250000], ['Tune up', 180000],
-            ['Ganti kampas rem', 150000], ['Spooring & balancing', 200000], ['Servis AC mobil', 300000],
+            ['Ganti kampas rem', 150000], ['Spooring & balancing', 200000],
         ];
         foreach ($layanan as [$nama, $harga]) {
             Service::firstOrCreate(['nama' => $nama], ['harga' => $harga, 'is_active' => true]);

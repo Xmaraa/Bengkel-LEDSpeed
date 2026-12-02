@@ -16,7 +16,9 @@ class HomeController extends Controller
             ->groupBy('kategori')
             ->map(fn ($items) => $items->take(3));
 
-        return view('home', compact('services', 'produk'));
+        $brands = Product::active()->whereNotNull('merek')->distinct()->orderBy('merek')->pluck('merek');
+
+        return view('home', compact('services', 'produk', 'brands'));
     }
 
     public function products(Request $request)
