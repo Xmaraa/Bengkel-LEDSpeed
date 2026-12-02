@@ -15,6 +15,10 @@ class Reservation extends Model
     protected $fillable = [
         'kode', 'user_id', 'vehicle_id', 'service_id',
         'tanggal', 'jam', 'keluhan', 'status', 'harga_saat_booking',
+        'midtrans_order_id',
+        'total_amount',
+        'snap_token',
+        'payment_status',
     ];
 
     protected function casts(): array

@@ -10,6 +10,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Midtrans\Config;
+use Midtrans\Snap;
+use Midtrans\Transaction;
 
 class ReservationController extends Controller
 {
@@ -46,7 +49,7 @@ class ReservationController extends Controller
         return response()->json(['closed' => false, 'slots' => $slots]);
     }
 
-    /** Simpan reservasi ke database. */
+    /** Simpan reservasi ke database, lalu buat pembayaran QRIS. */
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -114,7 +117,14 @@ class ReservationController extends Controller
             return back()->withErrors(['jam' => 'Slot baru saja penuh. Pilih jam lain.'])->withInput();
         }
 
-        return redirect()->route('riwayat')->with('ok', "Reservasi {$reservation->kode} terkirim.");
+        // Buat Snap Token QRIS. Kalau gagal, reservasi tetap tersimpan dan bisa dibayar nanti.
+        if ($this->buatSnapToken($reservation, $user)) {
+            return redirect()->route('riwayat')
+                ->with('ok', "Reservasi {$reservation->kode} terkirim. Klik \"Bayar QRIS\" untuk menyelesaikan pembayaran.");
+        }
+
+        return redirect()->route('riwayat')
+            ->with('error', "Reservasi {$reservation->kode} tersimpan, tetapi pembayaran QRIS belum bisa dibuat. Klik \"Buat pembayaran\" untuk mencoba lagi.");
     }
 
     /** Riwayat milik pelanggan yang sedang login. */
@@ -129,6 +139,26 @@ class ReservationController extends Controller
         return view('reservations.index', compact('reservations'));
     }
 
+    /** Buat (ulang) pembayaran QRIS untuk reservasi yang belum punya Snap Token. */
+    public function bayar(Request $request, Reservation $reservation)
+    {
+        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+
+        if ($reservation->payment_status !== 'unpaid' || ! in_array($reservation->status, ['menunggu', 'dikonfirmasi'])) {
+            return back()->with('error', 'Reservasi ini tidak bisa dibayar.');
+        }
+
+        if ($reservation->snap_token) {
+            return back()->with('ok', 'Pembayaran sudah dibuat. Klik "Bayar QRIS".');
+        }
+
+        if ($this->buatSnapToken($reservation, $request->user())) {
+            return back()->with('ok', 'Pembayaran dibuat. Klik "Bayar QRIS".');
+        }
+
+        return back()->with('error', 'Pembayaran QRIS belum bisa dibuat. Coba lagi beberapa saat.');
+    }
+
     public function cancel(Request $request, Reservation $reservation)
     {
         abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
@@ -137,8 +167,105 @@ class ReservationController extends Controller
             return back()->with('error', 'Hanya reservasi berstatus menunggu yang bisa dibatalkan.');
         }
 
+        if ($reservation->payment_status === 'paid') {
+            return back()->with('error', 'Reservasi yang sudah dibayar tidak bisa dibatalkan di sini. Hubungi bengkel.');
+        }
+
         $reservation->update(['status' => 'dibatalkan']);
 
         return back()->with('ok', 'Reservasi dibatalkan.');
+    }
+
+    /** Cek status pembayaran langsung ke Midtrans (tanpa webhook, jadi jalan juga di localhost). */
+    public function cekBayar(Request $request, Reservation $reservation)
+    {
+        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+
+        if ($reservation->payment_status === 'unpaid' && $reservation->midtrans_order_id) {
+            Config::$serverKey = config('services.midtrans.server_key');
+            Config::$isProduction = (bool) config('services.midtrans.is_production');
+
+            try {
+                $res = Transaction::status($reservation->midtrans_order_id);
+                $this->terapkanStatusBayar($reservation, $res->transaction_status ?? null, $res->fraud_status ?? null);
+            } catch (\Throwable $e) {
+                // Transaksi belum tercatat di Midtrans (pembayaran belum dimulai): abaikan.
+            }
+        }
+
+        return response()->json(['payment_status' => $reservation->fresh()->payment_status]);
+    }
+
+    /** Webhook notifikasi status pembayaran dari Midtrans. */
+    public function callback(Request $request)
+    {
+       $signatureKey = config('services.midtrans.signature_key') ?: config('services.midtrans.server_key');
+       $hashed = hash('sha512', $request->order_id . $request->status_code . $request->gross_amount . $signatureKey);
+            if (! hash_equals($hashed, (string) $request->signature_key)) {
+            return response()->json(['message' => 'Invalid signature'], 403);
+        }
+
+        $reservation = Reservation::where('midtrans_order_id', $request->order_id)->first();
+        if ($reservation) {
+            $this->terapkanStatusBayar($reservation, $request->transaction_status, $request->fraud_status);
+        }
+
+        return response()->json(['message' => 'OK']);
+    }
+
+    /** Ubah payment_status sesuai status transaksi Midtrans (dipakai webhook dan cekBayar). */
+    private function terapkanStatusBayar(Reservation $reservation, ?string $status, ?string $fraud): void
+    {
+        if ($status === 'settlement' || ($status === 'capture' && $fraud !== 'challenge')) {
+            $reservation->update(['payment_status' => 'paid']);
+        } elseif (in_array($status, ['expire', 'cancel', 'deny'], true) && $reservation->payment_status !== 'paid') {
+            $reservation->update(['payment_status' => 'expired']);
+        }
+    }
+
+    /**
+     * Minta Snap Token QRIS ke Midtrans dan simpan ke reservasi.
+     * Mengembalikan true kalau berhasil, false kalau gagal (error dicatat di log).
+     */
+    private function buatSnapToken(Reservation $reservation, $user): bool
+    {
+        $totalAmount = (int) $reservation->harga_saat_booking;
+        if ($totalAmount <= 0) {
+            return false;
+        }
+
+        Config::$serverKey = config('services.midtrans.server_key');
+        Config::$isProduction = (bool) config('services.midtrans.is_production');
+        Config::$isSanitized = true;
+        Config::$is3ds = true;
+
+        $params = [
+            'transaction_details' => [
+                'order_id' => $reservation->kode,
+                'gross_amount' => $totalAmount,
+            ],
+            'customer_details' => [
+                'first_name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+            ],
+            'enabled_payments' => ['other_qris'],
+        ];
+
+        try {
+            $snapToken = Snap::getSnapToken($params);
+
+            $reservation->update([
+                'midtrans_order_id' => $reservation->kode,
+                'total_amount' => $totalAmount,
+                'snap_token' => $snapToken,
+            ]);
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 }
