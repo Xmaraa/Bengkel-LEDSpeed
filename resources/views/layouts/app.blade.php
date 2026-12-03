@@ -9,10 +9,10 @@
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'light'}catch(e){}</script>
 <link rel="stylesheet" href="{{ asset('css/style.css') }}">
 </head>
-<body>
+<body class="@yield('body_class')">
 @php
   // GANTI dengan alamat Instagram resmi bengkel, contoh: https://www.instagram.com/ledspeed.9thgarage/
-  $instagramUrl = 'https://www.instagram.com/ledspeed_9th?utm_source=ig_web_button_share_sheet&gwpx=ZDNlZDc0MzIxNw==';
+  $instagramUrl = 'https://www.instagram.com/GANTI_USERNAME/';
   $isAuth = auth()->check();
   $isAdmin = $isAuth && auth()->user()->isAdmin();
   $ic = [
@@ -23,19 +23,20 @@
     'build' => 'M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z',
     'shield' => 'M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z',
     'user' => 'M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z',
+    'list' => 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v-2zM7 7v2h14V7H7z',
     'out' => 'M17 7l-1.4 1.4 2.6 2.6H9v2h9.2l-2.6 2.6L17 17l5-5-5-5zM4 5h8V3H4a2 2 0 00-2 2v14a2 2 0 002 2h8v-2H4V5z',
   ];
   $icon = fn ($n) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'.$ic[$n].'"/></svg>';
 
   // [label, ikon, route, pola aktif, label pendek]
-  $nav = [['Beranda','home','home','home','Beranda'], ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi']];
+  $nav = [['Beranda','home','home','home','Beranda'], ['Layanan','list','layanan','layanan','Layanan'], ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi']];
   if ($isAuth && ! $isAdmin) $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
   if ($isAdmin) {
     $nav[] = ['Admin','shield','admin.reservasi','admin.reservasi*','Admin'];
-    $nav[] = ['Layanan','build','admin.layanan','admin.layanan*','Layanan'];
+    $nav[] = ['Kelola Layanan','build','admin.layanan','admin.layanan*','Kelola'];
     $nav[] = ['Kelola Produk','bag','admin.produk','admin.produk*','Produk'];
   }
-  $bottom = collect($nav)->reject(fn ($i) => $isAdmin && in_array($i[2], ['produk', 'reservasi.create']))->values();
+  $bottom = collect($nav)->reject(fn ($i) => $isAdmin && in_array($i[2], ['layanan', 'reservasi.create']))->values();
 @endphp
 
 <header class="top"><div class="bar">

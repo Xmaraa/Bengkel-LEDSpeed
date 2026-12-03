@@ -3,6 +3,12 @@
 @section('main_class', 'wide')
 @section('content')
 @php
+  $pakets = $pakets ?? collect();
+  $pkIcons = [
+    'M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z',
+    'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+    'M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z',
+  ];
   // Semua merek aktif; logo dibaca dari public/assets/brands/{nama-merek}.png|svg|webp|jpg
   $brands = ($brands ?? null) ?: $produk->flatMap(fn ($c) => $c->pluck('merek'))->unique()->values();
   $logoFor = function ($b) {
@@ -95,19 +101,44 @@
   <div class="wrap">
     <p class="eyebrow">Layanan &amp; servis</p>
     <h2>Paket servis pilihan</h2>
-    <p class="sub">Tarif jasa ditampilkan di muka. Harga final tetap dikonfirmasi di bengkel.</p>
-    <div class="cards">
-      @forelse($services as $s)
-        <article class="card pcard svc">
-          <span class="chip-tag">Servis</span>
-          <h3>{{ $s->nama }}</h3>
-          <p class="price">Rp{{ number_format($s->harga, 0, ',', '.') }}</p>
-          <a class="btn link sm" href="{{ route('reservasi.create') }}">Booking</a>
+    <p class="sub">Isi paket dan harga ditampilkan di muka. Harga final tetap dikonfirmasi di bengkel.</p>
+
+    @if($pakets->count())
+    <div class="pk-grid">
+      @foreach($pakets as $i => $p)
+        <article class="pk {{ $p->populer ? 'pop' : '' }}">
+          <div class="pk-top">
+            @if($p->badge)<span class="pk-badge">{{ $p->badge }}</span>@else<span></span>@endif
+            <span class="pk-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="{{ $pkIcons[$i % 3] }}"/></svg></span>
+          </div>
+          <h3>{{ $p->nama }}</h3>
+          @if($p->deskripsi)<p class="pk-desc">{{ $p->deskripsi }}</p>@endif
+          <ul class="pk-list">@foreach($p->fiturList() as $f)<li>{{ $f }}</li>@endforeach</ul>
+          <div class="pk-foot">
+            <span class="pk-label">Harga</span>
+            <strong class="pk-price">Rp{{ number_format($p->harga, 0, ',', '.') }}</strong>
+            <a class="btn link pk-btn" href="{{ route('reservasi.create', ['service' => $p->id]) }}">Booking sekarang</a>
+          </div>
         </article>
-      @empty
-        <p class="empty">Belum ada layanan.</p>
-      @endforelse
+      @endforeach
     </div>
+    @endif
+
+    @if($services->count() || ! $pakets->count())
+      @if($pakets->count())<h3 class="h-subhead">Layanan satuan</h3>@endif
+      <div class="cards">
+        @forelse($services as $s)
+          <article class="card pcard svc">
+            <span class="chip-tag">Servis</span>
+            <h3>{{ $s->nama }}</h3>
+            <p class="price">Rp{{ number_format($s->harga, 0, ',', '.') }}</p>
+            <a class="btn link sm" href="{{ route('reservasi.create', ['service' => $s->id]) }}">Booking</a>
+          </article>
+        @empty
+          <p class="empty">Belum ada layanan.</p>
+        @endforelse
+      </div>
+    @endif
   </div>
 </section>
 

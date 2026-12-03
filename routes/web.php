@@ -13,6 +13,7 @@ use App\Http\Middleware\EnsurePhone;
 
 // Publik
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/layanan', [HomeController::class, 'layanan'])->name('layanan');
 Route::get('/produk', [HomeController::class, 'products'])->name('produk');
 
 // Webhook Midtrans (dipanggil server Midtrans, bukan pengguna; bebas CSRF di bootstrap/app.php)

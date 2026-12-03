@@ -10,7 +10,9 @@ class HomeController extends Controller
 {
     public function index()
     {
-        $services = Service::where('is_active', true)->orderBy('harga')->take(6)->get();
+        $all = Service::where('is_active', true)->orderBy('harga')->get();
+        $pakets = $all->filter(fn ($s) => filled($s->fitur))->values();
+        $services = $all->reject(fn ($s) => filled($s->fitur))->values();
 
         $produk = Product::active()->orderBy('harga')->get()
             ->groupBy('kategori')
@@ -18,7 +20,18 @@ class HomeController extends Controller
 
         $brands = Product::active()->whereNotNull('merek')->distinct()->orderBy('merek')->pluck('merek');
 
-        return view('home', compact('services', 'produk', 'brands'));
+        return view('home', compact('services', 'pakets', 'produk', 'brands'));
+    }
+
+    /** Daftar layanan lengkap: paket dulu, lalu layanan satuan (masing-masing urut harga). */
+    public function layanan()
+    {
+        $all = Service::where('is_active', true)->orderBy('harga')->get();
+        $layanan = $all->filter(fn ($s) => filled($s->fitur))
+            ->concat($all->reject(fn ($s) => filled($s->fitur)))
+            ->values();
+
+        return view('layanan', compact('layanan'));
     }
 
     public function products(Request $request)
