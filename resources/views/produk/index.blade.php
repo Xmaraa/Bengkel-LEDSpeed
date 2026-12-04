@@ -1,11 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Produk & Harga')
 @section('main_class', 'wide')
-@section('body_class', 'nav-bottom')
 @section('content')
 @php
-  // GANTI dengan nomor WhatsApp bengkel (format internasional tanpa + atau 0 di depan), contoh: 6281234567890
-  $whatsapp = '62XXXXXXXXXX';
+  $whatsapp = '6281234569800';
   $kat = \App\Models\Product::KATEGORI;
   $cur = $produk->currentPage(); $last = $produk->lastPage();
 @endphp
@@ -83,7 +81,7 @@
         </div>
       </section>
     </div>
-    <p class="note" style="margin-top:1.2rem">Harga bersifat contoh dan dapat berubah. Konfirmasi harga akhir di bengkel.</p>
+    <p class="note" style="margin-top:1.2rem">Harga dapat berubah sewaktu-waktu mengikuti ketersediaan stok. Konfirmasi harga akhir dilakukan di bengkel sebelum pemasangan.</p>
   </div>
 </section>
 @endsection

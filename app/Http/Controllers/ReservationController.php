@@ -5,21 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Reservation;
 use App\Models\Service;
 use App\Models\Vehicle;
+use App\Services\MidtransService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Midtrans\Config;
-use Midtrans\Snap;
-use Midtrans\Transaction;
 
 class ReservationController extends Controller
 {
+    public function __construct(private readonly MidtransService $midtrans) {}
+
     /** Form reservasi. */
     public function create()
     {
-        $services = Service::where('is_active', true)->orderBy('nama')->get();
+        $services = Service::where('is_active', true)->orderBy('harga')->orderBy('nama')->get();
 
         return view('reservations.create', compact('services'));
     }
@@ -34,9 +34,19 @@ class ReservationController extends Controller
             return response()->json(['closed' => true, 'slots' => []]);
         }
 
-        $terpakai = Reservation::where('tanggal', $tgl->toDateString())
-            ->aktif()
-            ->selectRaw('jam, COUNT(*) as n')
+        $query = Reservation::whereDate('tanggal', $tgl->toDateString())->aktif();
+
+        $exceptId = $request->integer('except');
+        if ($exceptId > 0) {
+            $milikSendiri = Reservation::where('id', $exceptId)
+                ->where('user_id', $request->user()->id)
+                ->exists();
+            if ($milikSendiri) {
+                $query->where('id', '!=', $exceptId);
+            }
+        }
+
+        $terpakai = $query->selectRaw('jam, COUNT(*) as n')
             ->groupBy('jam')
             ->pluck('n', 'jam');
 
@@ -53,7 +63,7 @@ class ReservationController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'jenis' => ['required', Rule::in(['motor', 'mobil'])],
+            'jenis' => ['required', Rule::in(['motor'])],
             'plat' => ['required', 'string', 'max:12'],
             'service_id' => ['required', 'integer'],
             'tanggal' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -85,7 +95,7 @@ class ReservationController extends Controller
 
         // Transaksi + lock supaya kuota tidak terlampaui saat dua orang memesan bersamaan.
         $reservation = DB::transaction(function () use ($data, $service, $user) {
-            $terpakai = Reservation::where('tanggal', $data['tanggal'])
+            $terpakai = Reservation::whereDate('tanggal', $data['tanggal'])
                 ->where('jam', $data['jam'])
                 ->aktif()
                 ->lockForUpdate()
@@ -130,7 +140,23 @@ class ReservationController extends Controller
     /** Riwayat milik pelanggan yang sedang login. */
     public function index(Request $request)
     {
-        $reservations = Reservation::with(['service', 'vehicle'])
+        // Jika kembali dari redirect Midtrans (?order_id=...), langsung sinkronkan status pembayaran.
+        if ($request->filled('order_id')) {
+            $target = Reservation::where('user_id', $request->user()->id)
+                ->where('midtrans_order_id', (string) $request->query('order_id'))
+                ->first();
+
+            if ($target && $target->payment_status === 'unpaid') {
+                try {
+                    $res = $this->midtrans->getTransactionStatus($target->midtrans_order_id);
+                    $this->terapkanStatusBayar($target, $res->transaction_status ?? null, $res->fraud_status ?? null);
+                } catch (\Throwable $e) {
+                    // Abaikan jika transaksi belum tercatat di Midtrans.
+                }
+            }
+        }
+
+        $reservations = Reservation::with(['service', 'vehicle', 'review'])
             ->where('user_id', $request->user()->id)
             ->orderByDesc('tanggal')
             ->orderByDesc('jam')
@@ -139,21 +165,156 @@ class ReservationController extends Controller
         return view('reservations.index', compact('reservations'));
     }
 
-    /** Buat (ulang) pembayaran QRIS untuk reservasi yang belum punya Snap Token. */
+    /** Form ubah jadwal (hanya saat status masih menunggu dan maksimal 3x). */
+    public function editSchedule(Request $request, Reservation $reservation)
+    {
+        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+
+        if ($reservation->status !== 'menunggu') {
+            return redirect()->route('riwayat')
+                ->with('error', 'Jadwal hanya bisa diubah selama status reservasi masih menunggu.');
+        }
+
+        if ($reservation->sisaUbahJadwal() <= 0) {
+            return redirect()->route('riwayat')
+                ->with('error', "Batas ubah jadwal (maksimal ".Reservation::MAX_UBAH_JADWAL." kali) untuk reservasi {$reservation->kode} sudah habis.");
+        }
+
+        $reservation->load(['service', 'vehicle']);
+
+        return view('reservations.reschedule', compact('reservation'));
+    }
+
+    /** Simpan perubahan tanggal / jam dengan pengecekan kuota dan batas maksimal 3x. */
+    public function updateSchedule(Request $request, Reservation $reservation)
+    {
+        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+
+        if ($reservation->status !== 'menunggu') {
+            return redirect()->route('riwayat')
+                ->with('error', 'Jadwal hanya bisa diubah selama status reservasi masih menunggu.');
+        }
+
+        if ($reservation->sisaUbahJadwal() <= 0) {
+            return redirect()->route('riwayat')
+                ->with('error', "Batas ubah jadwal (maksimal ".Reservation::MAX_UBAH_JADWAL." kali) untuk reservasi {$reservation->kode} sudah habis.");
+        }
+
+        $data = $request->validate([
+            'tanggal' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'jam' => ['required', Rule::in(Reservation::JAM)],
+        ], [
+            'tanggal.required' => 'Pilih tanggal servis baru.',
+            'tanggal.after_or_equal' => 'Tanggal tidak boleh sebelum hari ini.',
+            'jam.required' => 'Pilih jam yang masih tersedia.',
+            'jam.in' => 'Jam tidak valid.',
+        ]);
+
+        $tgl = Carbon::createFromFormat('Y-m-d', $data['tanggal'])->startOfDay();
+
+        if ($tgl->isSunday()) {
+            return back()->withErrors(['tanggal' => 'Bengkel tutup hari Minggu.'])->withInput();
+        }
+        if ($tgl->isToday() && (int) substr($data['jam'], 0, 2) <= now()->hour) {
+            return back()->withErrors(['jam' => 'Jam tersebut sudah lewat.'])->withInput();
+        }
+
+        $hasil = DB::transaction(function () use ($reservation, $data) {
+            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->first();
+            if (! $locked || $locked->status !== 'menunggu') {
+                return 'status';
+            }
+
+            if ($locked->reschedule_count >= Reservation::MAX_UBAH_JADWAL) {
+                return 'batas';
+            }
+
+            if ($locked->tanggal->toDateString() === $data['tanggal'] && $locked->jam === $data['jam']) {
+                return 'sama';
+            }
+
+            $terpakai = Reservation::whereDate('tanggal', $data['tanggal'])
+                ->where('jam', $data['jam'])
+                ->where('id', '!=', $locked->id)
+                ->aktif()
+                ->lockForUpdate()
+                ->count();
+
+            if ($terpakai >= Reservation::KUOTA) {
+                return 'penuh';
+            }
+
+            $locked->update([
+                'tanggal' => $data['tanggal'],
+                'jam' => $data['jam'],
+                'reschedule_count' => $locked->reschedule_count + 1,
+            ]);
+
+            return 'ok';
+        });
+
+        if ($hasil === 'status') {
+            return redirect()->route('riwayat')
+                ->with('error', 'Jadwal tidak dapat diubah karena status reservasi sudah berubah.');
+        }
+
+        if ($hasil === 'batas') {
+            return redirect()->route('riwayat')
+                ->with('error', "Batas ubah jadwal (maksimal ".Reservation::MAX_UBAH_JADWAL." kali) untuk reservasi {$reservation->kode} sudah habis.");
+        }
+
+        if ($hasil === 'sama') {
+            return back()->withErrors(['jam' => 'Pilih tanggal atau jam yang berbeda dari jadwal saat ini.'])->withInput();
+        }
+
+        if ($hasil === 'penuh') {
+            return back()->withErrors(['jam' => 'Slot baru saja penuh. Pilih jam lain.'])->withInput();
+        }
+
+        $sisa = $reservation->fresh()->sisaUbahJadwal();
+
+        return redirect()->route('riwayat')
+            ->with('ok', "Jadwal {$reservation->kode} berhasil diubah ke {$tgl->translatedFormat('l, j F Y')} pukul {$data['jam']} WIB (sisa kesempatan ubah jadwal: {$sisa}x).");
+    }
+
+    /** Bukti pembayaran / nota yang bisa dicetak (hanya untuk reservasi lunas). */
+    public function nota(Request $request, Reservation $reservation)
+    {
+        $user = $request->user();
+        abort_unless((int) $reservation->user_id === (int) $user->id || $user->isAdmin(), 403);
+
+        if ($reservation->payment_status !== 'paid') {
+            return redirect()->route($user->isAdmin() ? 'admin.reservasi' : 'riwayat')
+                ->with('error', 'Nota hanya tersedia untuk reservasi yang sudah lunas.');
+        }
+
+        $reservation->load(['user', 'vehicle', 'service']);
+
+        return view('reservations.nota', compact('reservation'));
+    }
+
+    /** Buat (ulang) pembayaran QRIS untuk reservasi belum dibayar atau QR kedaluwarsa. */
     public function bayar(Request $request, Reservation $reservation)
     {
         abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
 
-        if ($reservation->payment_status !== 'unpaid' || ! in_array($reservation->status, ['menunggu', 'dikonfirmasi'])) {
+        if (! in_array($reservation->payment_status, ['unpaid', 'expired'], true)
+            || ! in_array($reservation->status, ['menunggu', 'dikonfirmasi'], true)) {
             return back()->with('error', 'Reservasi ini tidak bisa dibayar.');
         }
 
-        if ($reservation->snap_token) {
+        $buatUlang = $reservation->payment_status === 'expired';
+
+        if (! $buatUlang && $reservation->snap_token) {
             return back()->with('ok', 'Pembayaran sudah dibuat. Klik "Bayar QRIS".');
         }
 
-        if ($this->buatSnapToken($reservation, $request->user())) {
-            return back()->with('ok', 'Pembayaran dibuat. Klik "Bayar QRIS".');
+        if ($this->buatSnapToken($reservation, $request->user(), $buatUlang)) {
+            $pesan = $buatUlang
+                ? 'Pembayaran baru dibuat. Klik "Bayar QRIS" untuk menyelesaikan pembayaran.'
+                : 'Pembayaran dibuat. Klik "Bayar QRIS".';
+
+            return back()->with('ok', $pesan);
         }
 
         return back()->with('error', 'Pembayaran QRIS belum bisa dibuat. Coba lagi beberapa saat.');
@@ -182,26 +343,36 @@ class ReservationController extends Controller
         abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
 
         if ($reservation->payment_status === 'unpaid' && $reservation->midtrans_order_id) {
-            Config::$serverKey = config('services.midtrans.server_key');
-            Config::$isProduction = (bool) config('services.midtrans.is_production');
-
             try {
-                $res = Transaction::status($reservation->midtrans_order_id);
+                $res = $this->midtrans->getTransactionStatus($reservation->midtrans_order_id);
                 $this->terapkanStatusBayar($reservation, $res->transaction_status ?? null, $res->fraud_status ?? null);
             } catch (\Throwable $e) {
                 // Transaksi belum tercatat di Midtrans (pembayaran belum dimulai): abaikan.
             }
         }
 
-        return response()->json(['payment_status' => $reservation->fresh()->payment_status]);
+        $status = $reservation->fresh()->payment_status;
+
+        if ($request->expectsJson()) {
+            return response()->json(['payment_status' => $status]);
+        }
+
+        if ($status === 'paid') {
+            return back()->with('ok', "Pembayaran {$reservation->kode} sudah lunas! Anda bisa melihat dan mencetak nota.");
+        }
+        if ($status === 'expired') {
+            return back()->with('error', "QRIS {$reservation->kode} sudah kedaluwarsa. Klik \"Buat pembayaran baru\".");
+        }
+
+        return back()->with('ok', "Pembayaran {$reservation->kode} masih menunggu. Selesaikan pembayaran QRIS lalu cek kembali.");
     }
 
     /** Webhook notifikasi status pembayaran dari Midtrans. */
     public function callback(Request $request)
     {
-       $signatureKey = config('services.midtrans.signature_key') ?: config('services.midtrans.server_key');
-       $hashed = hash('sha512', $request->order_id . $request->status_code . $request->gross_amount . $signatureKey);
-            if (! hash_equals($hashed, (string) $request->signature_key)) {
+        $signatureKey = config('services.midtrans.signature_key') ?: config('services.midtrans.server_key');
+        $hashed = hash('sha512', $request->order_id.$request->status_code.$request->gross_amount.$signatureKey);
+        if (! hash_equals($hashed, (string) $request->signature_key)) {
             return response()->json(['message' => 'Invalid signature'], 403);
         }
 
@@ -217,48 +388,43 @@ class ReservationController extends Controller
     private function terapkanStatusBayar(Reservation $reservation, ?string $status, ?string $fraud): void
     {
         if ($status === 'settlement' || ($status === 'capture' && $fraud !== 'challenge')) {
-            $reservation->update(['payment_status' => 'paid']);
+            $reservation->update([
+                'payment_status' => 'paid',
+                'payment_method' => 'qris',
+                'paid_at' => $reservation->paid_at ?? now(),
+                'total_amount' => $reservation->total_amount ?: $reservation->harga_saat_booking,
+            ]);
         } elseif (in_array($status, ['expire', 'cancel', 'deny'], true) && $reservation->payment_status !== 'paid') {
-            $reservation->update(['payment_status' => 'expired']);
+            $reservation->update([
+                'payment_status' => 'expired',
+                'snap_token' => null,
+            ]);
         }
     }
 
     /**
      * Minta Snap Token QRIS ke Midtrans dan simpan ke reservasi.
-     * Mengembalikan true kalau berhasil, false kalau gagal (error dicatat di log).
+     * Jika pembayaran dibuat ulang (QR kedaluwarsa), gunakan order_id baru karena Midtrans menolak order_id ganda.
      */
-    private function buatSnapToken(Reservation $reservation, $user): bool
+    private function buatSnapToken(Reservation $reservation, $user, bool $orderBaru = false): bool
     {
         $totalAmount = (int) $reservation->harga_saat_booking;
         if ($totalAmount <= 0) {
             return false;
         }
 
-        Config::$serverKey = config('services.midtrans.server_key');
-        Config::$isProduction = (bool) config('services.midtrans.is_production');
-        Config::$isSanitized = true;
-        Config::$is3ds = true;
-
-        $params = [
-            'transaction_details' => [
-                'order_id' => $reservation->kode,
-                'gross_amount' => $totalAmount,
-            ],
-            'customer_details' => [
-                'first_name' => $user->name,
-                'email' => $user->email,
-                'phone' => $user->phone,
-            ],
-            'enabled_payments' => ['other_qris'],
-        ];
+        $orderId = ($orderBaru || filled($reservation->midtrans_order_id))
+            ? $reservation->kode.'-R'.now()->format('His').strtoupper(Str::random(2))
+            : $reservation->kode;
 
         try {
-            $snapToken = Snap::getSnapToken($params);
+            $snapToken = $this->midtrans->createQrisSnapToken($orderId, $totalAmount, $user);
 
             $reservation->update([
-                'midtrans_order_id' => $reservation->kode,
+                'midtrans_order_id' => $orderId,
                 'total_amount' => $totalAmount,
                 'snap_token' => $snapToken,
+                'payment_status' => 'unpaid',
             ]);
 
             return true;

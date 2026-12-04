@@ -7,7 +7,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Service extends Model
 {
-    protected $fillable = ['nama', 'harga', 'is_active', 'badge', 'deskripsi', 'fitur', 'populer', 'estimasi', 'rekomendasi_km', 'cocok_untuk'];
+    public const KATEGORI = [
+        'umum' => 'Layanan Umum',
+        'spesial' => 'Layanan Spesial',
+    ];
+
+    protected $fillable = ['nama', 'kategori', 'harga', 'is_active', 'badge', 'deskripsi', 'fitur', 'populer', 'estimasi', 'rekomendasi_km', 'cocok_untuk'];
+
+    public function kategoriLabel(): string
+    {
+        return self::KATEGORI[$this->kategori] ?? 'Layanan Umum';
+    }
 
     protected function casts(): array
     {
@@ -29,5 +39,30 @@ class Service extends Model
     public function reservations(): HasMany
     {
         return $this->hasMany(Reservation::class);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    /** Rata-rata rating dari ulasan yang tampil (null bila belum ada). Pakai withReviewStats() agar tidak N+1. */
+    public function ratingRata(): ?float
+    {
+        $avg = $this->reviews_avg_rating ?? $this->reviews()->tampil()->avg('rating');
+
+        return $avg === null ? null : round((float) $avg, 1);
+    }
+
+    public function jumlahUlasan(): int
+    {
+        return (int) ($this->reviews_count ?? $this->reviews()->tampil()->count());
+    }
+
+    /** Muat rata-rata & jumlah ulasan yang tampil dalam satu query. */
+    public function scopeWithReviewStats($query)
+    {
+        return $query->withAvg(['reviews' => fn ($q) => $q->where('is_visible', true)], 'rating')
+                     ->withCount(['reviews' => fn ($q) => $q->where('is_visible', true)]);
     }
 }

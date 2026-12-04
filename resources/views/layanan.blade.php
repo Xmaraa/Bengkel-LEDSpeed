@@ -1,69 +1,95 @@
 @extends('layouts.app')
 @section('title', 'Layanan')
 @section('main_class', 'wide')
-@section('body_class', 'nav-bottom')
 @section('content')
-<section class="ly-head">
+@php
+  $heroVideo = file_exists(public_path('assets/hero.mp4'));
+  $heroImg = collect(['hero.jpg', 'hero.jpeg', 'hero.webp', 'hero.png'])->first(fn ($f) => file_exists(public_path('assets/'.$f)));
+@endphp
+<section class="ly-head ly-hero">
+  @if($heroImg || $heroVideo)
+  <div class="h-media" aria-hidden="true">
+    @if($heroImg)<img src="{{ asset('assets/'.$heroImg) }}" alt="">@endif
+    @if($heroVideo)<video autoplay muted loop playsinline @if($heroImg) poster="{{ asset('assets/'.$heroImg) }}" @endif><source src="{{ asset('assets/hero.mp4') }}" type="video/mp4"></video>@endif
+  </div>
+  @endif
   <div class="wrap">
-    <a class="ly-back" href="{{ route('home') }}">&larr; Kembali</a>
-    <p class="ly-kicker">LED Speed #9thGarage</p>
-    <h1>Daftar <mark>Layanan</mark></h1>
-    <p class="lead">Pilih perawatan yang sesuai kebutuhan motor Anda. Lihat cakupan pekerjaan, estimasi, dan harga sebelum booking.</p>
+    <p class="eyebrow">LED Speed #9thGarage</p>
+    <h1>Daftar <span>Layanan</span></h1>
+    <p class="lead">Pilih perawatan harian atau upgrade performa motor Anda. Cek cakupan pekerjaan, estimasi waktu, dan harga transparan sebelum booking.</p>
   </div>
 </section>
 
 <section class="ly-body">
-  <div class="wrap ly-list">
-    @forelse($layanan as $s)
-      @php
-        $fitur = $s->fiturList(); $cocok = $s->cocokList();
-        $ada = $fitur || $cocok || $s->estimasi || $s->rekomendasi_km;
-        $tag = $ada ? 'details' : 'div';
-        $rowTag = $ada ? 'summary' : 'div';
-      @endphp
-      <{{ $tag }} class="ly-card {{ $s->populer ? 'pop' : '' }}">
-        <{{ $rowTag }} class="ly-row">
-          <div class="ly-main">
-            @if($s->badge)<span class="ly-badge">{{ $s->badge }}</span>@endif
-            <h3>{{ $s->nama }}</h3>
-            @if($s->deskripsi)<p class="ly-desc">{{ $s->deskripsi }}</p>@endif
-          </div>
-          <div class="ly-side">
-            <span class="ly-pricetag">Rp {{ number_format($s->harga, 0, ',', '.') }}</span>
-            <small>Est. Harga</small>
-            @if($ada)<span class="ly-tog"><span class="t-open">Detail</span><span class="t-close">Tutup</span></span>@endif
-          </div>
-        </{{ $rowTag }}>
-        <div class="ly-more">
-          @if($fitur)
-            <h4>Cakupan pekerjaan</h4>
-            <ul>@foreach($fitur as $f)<li>{{ $f }}</li>@endforeach</ul>
-          @endif
-          @if($s->estimasi || $s->rekomendasi_km)
-            <h4>Estimasi</h4>
-            <dl>
-              @if($s->estimasi)<div><dt>Perkiraan waktu</dt><dd>{{ $s->estimasi }}</dd></div>@endif
-              @if($s->rekomendasi_km)<div><dt>Rekomendasi KM</dt><dd>{{ $s->rekomendasi_km }}</dd></div>@endif
-            </dl>
-          @endif
-          @if($cocok)
-            <h4>Cocok untuk</h4>
-            <ul>@foreach($cocok as $c)<li>{{ $c }}</li>@endforeach</ul>
-          @endif
-          <a class="btn link" href="{{ route('reservasi.create', ['service' => $s->id]) }}">Booking servis</a>
-        </div>
-      </{{ $tag }}>
-    @empty
-      <p class="empty">Belum ada layanan.</p>
-    @endforelse
+  <div class="wrap ly-wrap">
+    {{-- Tab filter cepat --}}
+    <div class="ly-tabs" role="tablist" aria-label="Kategori layanan">
+      <button type="button" class="ly-tab" data-ly-tab="semua" aria-selected="true">
+        Semua ({{ $layananUmum->count() + $layananSpesial->count() }})
+      </button>
+      <button type="button" class="ly-tab" data-ly-tab="umum" aria-selected="false">
+        Layanan Umum ({{ $layananUmum->count() }})
+      </button>
+      <button type="button" class="ly-tab" data-ly-tab="spesial" aria-selected="false">
+        Layanan Spesial ({{ $layananSpesial->count() }})
+      </button>
+    </div>
+
+    {{-- BAGIAN 1: LAYANAN UMUM --}}
+    <div class="ly-sec" id="umum" data-ly-sec="umum">
+      <header class="ly-sec-head">
+        <span class="ly-sec-no">01 · Perawatan Harian</span>
+        <h2>Layanan Umum</h2>
+        <p>Paket servis rutin, ganti oli, kampas rem, dan perawatan berkala agar motor selalu prima untuk pemakaian sehari-hari.</p>
+      </header>
+      <div class="ly-list">
+        @forelse($layananUmum as $s)
+          @include('partials.service-card', ['s' => $s, 'ulasan' => $ulasan])
+        @empty
+          <p class="empty">Belum ada layanan umum.</p>
+        @endforelse
+      </div>
+    </div>
+
+    {{-- BAGIAN 2: LAYANAN SPESIAL --}}
+    <div class="ly-sec special" id="spesial" data-ly-sec="spesial">
+      <header class="ly-sec-head">
+        <span class="ly-sec-no">02 · Upgrade &amp; Performa</span>
+        <h2>Layanan Spesial</h2>
+        <p>Pengerjaan khusus peningkatan tenaga dan karakter mesin — mulai dari Tune Up performa, Upgrade CVT, Porting &amp; Polish, Remap ECU, hingga Bore Up harian &amp; touring.</p>
+      </header>
+      <div class="ly-list">
+        @forelse($layananSpesial as $s)
+          @include('partials.service-card', ['s' => $s, 'ulasan' => $ulasan])
+        @empty
+          <p class="empty">Belum ada layanan spesial.</p>
+        @endforelse
+      </div>
+    </div>
   </div>
 </section>
 
 <section class="h-cta">
   <div class="wrap">
-    <h2 class="h-title"><mark>Booking Sekarang</mark></h2>
-    <p>Amankan jam servis motor Anda. Kuota {{ \App\Models\Reservation::KUOTA }} motor per jam agar pengerjaan tidak terburu-buru.</p>
+    <h2>Booking Sekarang</h2>
+    <p>Amankan jam servis motor Anda. Kuota {{ \App\Models\Reservation::KUOTA }} motor per jam agar pengerjaan tetap teliti dan tanpa antre lama.</p>
     <a class="btn link light" href="{{ route('reservasi.create') }}">Buat reservasi</a>
   </div>
 </section>
 @endsection
+
+@push('scripts')
+<script>
+  (function () {
+    const tabs = document.querySelectorAll('[data-ly-tab]');
+    const secs = document.querySelectorAll('[data-ly-sec]');
+    const setTab = (val) => {
+      tabs.forEach((t) => t.setAttribute('aria-selected', t.dataset.lyTab === val ? 'true' : 'false'));
+      secs.forEach((s) => { s.hidden = val !== 'semua' && s.dataset.lySec !== val; });
+    };
+    tabs.forEach((t) => t.addEventListener('click', () => setTab(t.dataset.lyTab)));
+    const h = location.hash.replace('#', '');
+    if (h === 'umum' || h === 'spesial') setTab(h);
+  })();
+</script>
+@endpush

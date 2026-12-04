@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Kelola Produk')
 @section('content')
-<h2>Kelola produk &amp; harga TES</h2>
+<h2>Kelola produk &amp; harga</h2>
 <div class="card" style="margin-top:1rem">
   <form class="row" method="POST" action="{{ route('admin.produk.simpan') }}" style="margin-top:0">
     @csrf

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\Review;
 use App\Models\Service;
 use Illuminate\Http\Request;
 
@@ -11,8 +12,8 @@ class HomeController extends Controller
     public function index()
     {
         $all = Service::where('is_active', true)->orderBy('harga')->get();
-        $pakets = $all->filter(fn ($s) => filled($s->fitur))->values();
-        $services = $all->reject(fn ($s) => filled($s->fitur))->values();
+        $pakets = $all->filter(fn ($s) => ($s->kategori ?? 'umum') === 'umum' && filled($s->fitur))->values();
+        $services = $all->reject(fn ($s) => ($s->kategori ?? 'umum') === 'umum' && filled($s->fitur))->values();
 
         $produk = Product::active()->orderBy('harga')->get()
             ->groupBy('kategori')
@@ -23,15 +24,26 @@ class HomeController extends Controller
         return view('home', compact('services', 'pakets', 'produk', 'brands'));
     }
 
-    /** Daftar layanan lengkap: paket dulu, lalu layanan satuan (masing-masing urut harga). */
+    /** Daftar layanan lengkap terbagi 2 bagian: Layanan Umum dan Layanan Spesial. */
     public function layanan()
     {
-        $all = Service::where('is_active', true)->orderBy('harga')->get();
-        $layanan = $all->filter(fn ($s) => filled($s->fitur))
-            ->concat($all->reject(fn ($s) => filled($s->fitur)))
+        $all = Service::where('is_active', true)->withReviewStats()->orderBy('harga')->get();
+
+        $umumAll = $all->filter(fn ($s) => ($s->kategori ?? 'umum') !== 'spesial');
+        $layananUmum = $umumAll->filter(fn ($s) => filled($s->fitur))
+            ->concat($umumAll->reject(fn ($s) => filled($s->fitur)))
             ->values();
 
-        return view('layanan', compact('layanan'));
+        $layananSpesial = $all->filter(fn ($s) => $s->kategori === 'spesial')->values();
+
+        // 3 ulasan terbaru per layanan (hanya yang tampil).
+        $ulasan = Review::with('user')->tampil()
+            ->whereIn('service_id', $all->pluck('id'))
+            ->latest()->get()
+            ->groupBy('service_id')
+            ->map(fn ($items) => $items->take(3));
+
+        return view('layanan', compact('layananUmum', 'layananSpesial', 'ulasan'));
     }
 
     public function products(Request $request)
