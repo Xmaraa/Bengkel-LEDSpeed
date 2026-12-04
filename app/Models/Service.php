@@ -30,6 +30,7 @@ class Service extends Model
     {
         return $this->hasMany(Reservation::class);
     }
+<<<<<<< HEAD
 
     public function reviews(): HasMany
     {
@@ -55,4 +56,6 @@ class Service extends Model
         return $query->withAvg(['reviews' => fn ($q) => $q->where('is_visible', true)], 'rating')
                      ->withCount(['reviews' => fn ($q) => $q->where('is_visible', true)]);
     }
+=======
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
 }

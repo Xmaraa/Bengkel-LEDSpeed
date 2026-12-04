@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+<<<<<<< HEAD
 use App\Models\Review;
+=======
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
 use App\Models\Service;
 use Illuminate\Http\Request;
 
@@ -27,11 +30,16 @@ class HomeController extends Controller
     /** Daftar layanan lengkap: paket dulu, lalu layanan satuan (masing-masing urut harga). */
     public function layanan()
     {
+<<<<<<< HEAD
         $all = Service::where('is_active', true)->withReviewStats()->orderBy('harga')->get();
+=======
+        $all = Service::where('is_active', true)->orderBy('harga')->get();
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
         $layanan = $all->filter(fn ($s) => filled($s->fitur))
             ->concat($all->reject(fn ($s) => filled($s->fitur)))
             ->values();
 
+<<<<<<< HEAD
         // 3 ulasan terbaru per layanan (hanya yang tampil).
         $ulasan = Review::with('user')->tampil()
             ->whereIn('service_id', $all->pluck('id'))
@@ -40,6 +48,9 @@ class HomeController extends Controller
             ->map(fn ($items) => $items->take(3));
 
         return view('layanan', compact('layanan', 'ulasan'));
+=======
+        return view('layanan', compact('layanan'));
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
     }
 
     public function products(Request $request)
@@ -67,4 +78,8 @@ class HomeController extends Controller
 
         return view('produk.index', compact('produk', 'kategori', 'q', 'hitung'));
     }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013

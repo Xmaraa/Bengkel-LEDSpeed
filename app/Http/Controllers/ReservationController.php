@@ -130,7 +130,11 @@ class ReservationController extends Controller
     /** Riwayat milik pelanggan yang sedang login. */
     public function index(Request $request)
     {
+<<<<<<< HEAD
         $reservations = Reservation::with(['service', 'vehicle', 'review'])
+=======
+        $reservations = Reservation::with(['service', 'vehicle'])
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
             ->where('user_id', $request->user()->id)
             ->orderByDesc('tanggal')
             ->orderByDesc('jam')

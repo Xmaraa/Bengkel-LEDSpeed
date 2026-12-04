@@ -90,6 +90,7 @@ class ProductController extends Controller
 
         return back()->with('ok', 'Produk dihapus.');
     }
+<<<<<<< HEAD
 
     private function hapusFoto(Product $product): void
     {
@@ -98,3 +99,6 @@ class ProductController extends Controller
         }
     }
 }
+=======
+}
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013

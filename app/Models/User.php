@@ -36,9 +36,13 @@ class User extends Authenticatable
     {
         return $this->role === 'admin';
     }
+<<<<<<< HEAD
 
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class);
     }
 }
+=======
+}
+>>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
