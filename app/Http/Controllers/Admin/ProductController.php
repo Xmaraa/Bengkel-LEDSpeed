@@ -90,11 +90,4 @@ class ProductController extends Controller
 
         return back()->with('ok', 'Produk dihapus.');
     }
-
-    private function hapusFoto(Product $product): void
-    {
-        if ($product->foto && is_file(public_path($product->foto))) {
-            @unlink(public_path($product->foto));
-        }
-    }
 }
