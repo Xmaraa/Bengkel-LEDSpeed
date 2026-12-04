@@ -54,8 +54,9 @@ class HomeController extends Controller
             });
         }
 
-        $produk = $query->orderBy('merek')->orderBy('harga')->get()->groupBy('kategori');
+        $produk = $query->orderBy('merek')->orderBy('harga')->paginate(12)->withQueryString();
+        $hitung = Product::active()->selectRaw('kategori, count(*) as n')->groupBy('kategori')->pluck('n', 'kategori');
 
-        return view('produk.index', compact('produk', 'kategori', 'q'));
+        return view('produk.index', compact('produk', 'kategori', 'q', 'hitung'));
     }
 }
