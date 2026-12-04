@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
@@ -43,7 +44,25 @@ class ProductController extends Controller
             'nama' => ['required', 'string', 'max:120'],
             'spesifikasi' => ['nullable', 'string', 'max:120'],
             'harga' => ['required', 'integer', 'min:0'],
+            'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'foto.image' => 'File foto harus berupa gambar.',
+            'foto.mimes' => 'Foto harus berformat JPG, PNG, atau WebP.',
+            'foto.max' => 'Ukuran foto maksimal 2 MB.',
         ]);
+        $data = Arr::except($data, ['foto']);
+
+        if ($request->hasFile('foto')) {
+            $this->hapusFoto($product);
+            $file = $request->file('foto');
+            $nama = uniqid('p'.$product->id.'_').'.'.$file->extension();
+            $file->move(public_path('uploads/produk'), $nama);
+            $data['foto'] = 'uploads/produk/'.$nama;
+        } elseif ($request->boolean('hapus_foto')) {
+            $this->hapusFoto($product);
+            $data['foto'] = null;
+        }
+
         $product->update($data);
 
         return redirect()->route('admin.produk')->with('ok', 'Produk diperbarui.');
@@ -66,8 +85,16 @@ class ProductController extends Controller
 
     public function destroy(Product $product)
     {
+        $this->hapusFoto($product);
         $product->delete();
 
         return back()->with('ok', 'Produk dihapus.');
+    }
+
+    private function hapusFoto(Product $product): void
+    {
+        if ($product->foto && is_file(public_path($product->foto))) {
+            @unlink(public_path($product->foto));
+        }
     }
 }
