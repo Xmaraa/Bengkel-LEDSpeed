@@ -7,7 +7,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Service extends Model
 {
-    protected $fillable = ['nama', 'harga', 'is_active', 'badge', 'deskripsi', 'fitur', 'populer', 'estimasi', 'rekomendasi_km', 'cocok_untuk'];
+    public const KATEGORI = [
+        'umum' => 'Layanan Umum',
+        'spesial' => 'Layanan Spesial',
+    ];
+
+    protected $fillable = ['nama', 'kategori', 'harga', 'is_active', 'badge', 'deskripsi', 'fitur', 'populer', 'estimasi', 'rekomendasi_km', 'cocok_untuk'];
+
+    public function kategoriLabel(): string
+    {
+        return self::KATEGORI[$this->kategori] ?? 'Layanan Umum';
+    }
 
     protected function casts(): array
     {

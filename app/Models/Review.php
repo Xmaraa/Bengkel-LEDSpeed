@@ -8,11 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Review extends Model
 {
-    protected $fillable = ['user_id', 'reservation_id', 'service_id', 'rating', 'komentar', 'is_visible'];
+    protected $fillable = ['user_id', 'reservation_id', 'service_id', 'rating', 'komentar', 'foto', 'is_visible', 'balasan_admin', 'balasan_at'];
 
     protected function casts(): array
     {
-        return ['is_visible' => 'boolean', 'rating' => 'integer'];
+        return [
+            'is_visible' => 'boolean',
+            'rating' => 'integer',
+            'balasan_at' => 'datetime',
+        ];
     }
 
     public function scopeTampil(Builder $query): Builder

@@ -52,14 +52,6 @@
         <a class="btn link ghost-dark" href="#layanan">Lihat layanan</a>
       </div>
     </div>
-    <aside class="h-panel" aria-label="Jam operasional">
-      <p class="eyebrow">Jam operasional</p>
-      <p class="h-big">08.00–16.00</p>
-      <p>Senin–Sabtu WIB &middot; Minggu tutup</p>
-      <hr>
-      <p class="h-big sm">2 motor / jam</p>
-      <p>Kuota slot dijaga agar pengerjaan tidak terburu-buru.</p>
-    </aside>
   </div>
 </section>
 
@@ -106,7 +98,7 @@
     @if($pakets->count())
     <div class="pk-grid">
       @foreach($pakets as $i => $p)
-        <article class="pk {{ $p->populer ? 'pop' : '' }}">
+        <article class="pk {{ $p->populer ? 'pop' : '' }}" data-pk-modal="pk-modal-{{ $p->id }}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="Lihat detail {{ $p->nama }}">
           <div class="pk-top">
             @if($p->badge)<span class="pk-badge">{{ $p->badge }}</span>@else<span></span>@endif
             <span class="pk-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="{{ $pkIcons[$i % 3] }}"/></svg></span>
@@ -115,13 +107,57 @@
           @if($p->deskripsi)<p class="pk-desc">{{ $p->deskripsi }}</p>@endif
           <ul class="pk-list">@foreach($p->fiturList() as $f)<li>{{ $f }}</li>@endforeach</ul>
           <div class="pk-foot">
-            <span class="pk-label">Harga</span>
+            <div class="pk-foot-top">
+              <span class="pk-label">Harga</span>
+              <span class="pk-hint">Klik untuk detail</span>
+            </div>
             <strong class="pk-price">Rp{{ number_format($p->harga, 0, ',', '.') }}</strong>
             <a class="btn link pk-btn" href="{{ route('reservasi.create', ['service' => $p->id]) }}">Booking sekarang</a>
           </div>
         </article>
       @endforeach
     </div>
+
+    @foreach($pakets as $i => $p)
+      @php $cocok = $p->cocokList(); @endphp
+      <dialog class="pk-modal {{ $p->populer ? 'pop' : '' }}" id="pk-modal-{{ $p->id }}" aria-labelledby="pk-title-{{ $p->id }}">
+        <div class="pk-modal-in">
+          <div class="pk-modal-head">
+            <div class="pk-modal-badges">
+              @if($p->badge)<span class="pk-badge">{{ $p->badge }}</span>@endif
+              <span class="pk-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="{{ $pkIcons[$i % 3] }}"/></svg></span>
+            </div>
+            <button class="pk-close" type="button" data-pk-close aria-label="Tutup detail">&times;</button>
+          </div>
+
+          <h3 id="pk-title-{{ $p->id }}">{{ $p->nama }}</h3>
+          <strong class="pk-modal-price">Rp{{ number_format($p->harga, 0, ',', '.') }}</strong>
+          @if($p->deskripsi)<p class="pk-modal-desc">{{ $p->deskripsi }}</p>@endif
+
+          @if($p->estimasi || $p->rekomendasi_km)
+            <div class="pk-meta">
+              @if($p->estimasi)<div><span>Estimasi waktu</span><b>{{ $p->estimasi }}</b></div>@endif
+              @if($p->rekomendasi_km)<div><span>Rekomendasi KM</span><b>{{ $p->rekomendasi_km }}</b></div>@endif
+            </div>
+          @endif
+
+          @if($p->fiturList())
+            <h4 class="pk-modal-sub">Cakupan pekerjaan</h4>
+            <ul class="pk-list">@foreach($p->fiturList() as $f)<li>{{ $f }}</li>@endforeach</ul>
+          @endif
+
+          @if($cocok)
+            <h4 class="pk-modal-sub">Cocok untuk</h4>
+            <ul class="pk-list">@foreach($cocok as $c)<li>{{ $c }}</li>@endforeach</ul>
+          @endif
+
+          <div class="pk-modal-acts">
+            <a class="btn link" href="{{ route('reservasi.create', ['service' => $p->id]) }}">Booking paket ini</a>
+            <button class="btn ghost" type="button" data-pk-close>Tutup</button>
+          </div>
+        </div>
+      </dialog>
+    @endforeach
     @endif
 
     @if($services->count() || ! $pakets->count())
@@ -129,7 +165,7 @@
       <div class="cards">
         @forelse($services as $s)
           <article class="card pcard svc">
-            <span class="chip-tag">Servis</span>
+            <span class="chip-tag">{{ $s->kategori === 'spesial' ? 'Layanan Khusus' : 'Servis' }}</span>
             <h3>{{ $s->nama }}</h3>
             <p class="price">Rp{{ number_format($s->harga, 0, ',', '.') }}</p>
             <a class="btn link sm" href="{{ route('reservasi.create', ['service' => $s->id]) }}">Booking</a>
@@ -182,7 +218,7 @@
     <h2>Yang sering ditanyakan</h2>
     <details><summary>Jam buka bengkel?</summary><p>Senin–Sabtu pukul 08.00–16.00 WIB. Hari Minggu tutup.</p></details>
     <details><summary>Berapa motor yang bisa dilayani per jam?</summary><p>Kuota 2 motor per jam. Jika slot penuh, pilih jam lain pada form reservasi.</p></details>
-    <details><summary>Apakah harga di situs sudah final?</summary><p>Harga bersifat contoh dan dapat berubah. Konfirmasi harga akhir di bengkel.</p></details>
+    <details><summary>Apakah harga di situs sudah final?</summary><p>Harga yang tertera adalah estimasi standar bengkel. Jika ditemukan komponen tambahan yang perlu diganti saat pengecekan, mekanik akan mengonfirmasi biayanya terlebih dahulu.</p></details>
     <details><summary>Bisa membatalkan reservasi?</summary><p>Bisa, lewat halaman Riwayat selama statusnya masih memungkinkan.</p></details>
   </div>
 </section>
@@ -192,7 +228,49 @@
   <div class="wrap">
     <h2>Jangan tunggu sampai mogok.</h2>
     <p>Amankan jam servis Anda sekarang, gratis tanpa antre.</p>
-    <a class="btn link light" href="{{ route('reservasi.create') }}">Reservasi sekarang</a>
+    <div class="cta" style="justify-content:center">
+      <a class="btn link light" href="{{ route('reservasi.create') }}">Reservasi sekarang</a>
+      <a class="btn link ghost-dark" href="https://maps.app.goo.gl/5xihvaeztJssq1am6" target="_blank" rel="noopener noreferrer">Lokasi Google Maps</a>
+    </div>
   </div>
 </section>
 @endsection
+
+@push('scripts')
+<script>
+  (function () {
+    const openModal = (id) => {
+      const dlg = document.getElementById(id);
+      if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+    };
+
+    document.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-pk-close]');
+      if (closeBtn) {
+        const dlg = closeBtn.closest('dialog');
+        if (dlg) dlg.close();
+        return;
+      }
+
+      if (e.target.tagName === 'DIALOG' && e.target.classList.contains('pk-modal')) {
+        const rect = e.target.getBoundingClientRect();
+        const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+        if (!inside) e.target.close();
+        return;
+      }
+
+      if (e.target.closest('a, button')) return;
+      const card = e.target.closest('[data-pk-modal]');
+      if (card) openModal(card.dataset.pkModal);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = document.activeElement?.closest?.('[data-pk-modal]');
+      if (!card || document.activeElement.tagName === 'A' || document.activeElement.tagName === 'BUTTON') return;
+      e.preventDefault();
+      openModal(card.dataset.pkModal);
+    });
+  })();
+</script>
+@endpush

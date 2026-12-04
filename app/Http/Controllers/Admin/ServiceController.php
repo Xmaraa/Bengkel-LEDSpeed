@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Service;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ServiceController extends Controller
 {
     public function index()
     {
-        $services = Service::orderBy('nama')->get();
+        $services = Service::orderBy('kategori')->orderBy('nama')->get();
 
         return view('admin.services', compact('services'));
     }
@@ -19,6 +20,7 @@ class ServiceController extends Controller
     {
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
+            'kategori' => ['required', Rule::in(array_keys(Service::KATEGORI))],
             'harga' => ['required', 'integer', 'min:0'],
         ]);
         Service::create($data);
@@ -35,6 +37,7 @@ class ServiceController extends Controller
     {
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
+            'kategori' => ['required', Rule::in(array_keys(Service::KATEGORI))],
             'harga' => ['required', 'integer', 'min:0'],
         ]);
         $service->update($data);

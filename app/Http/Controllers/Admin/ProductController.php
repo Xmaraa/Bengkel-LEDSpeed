@@ -97,4 +97,4 @@ class ProductController extends Controller
             @unlink(public_path($product->foto));
         }
     }
-}
+} // halo dipa//

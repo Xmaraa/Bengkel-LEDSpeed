@@ -11,24 +11,46 @@
         {{ ucfirst($r->vehicle->jenis) }} {{ $r->vehicle->plat_nomor }} · {{ $r->kode }} · Rp{{ number_format($r->harga_saat_booking, 0, ',', '.') }}
         @if($r->keluhan)<br>Keluhan: {{ $r->keluhan }}@endif
         <br>Pembayaran:
-        <b>{{ ['paid' => 'Lunas', 'expired' => 'Kedaluwarsa', 'unpaid' => 'Belum dibayar'][$r->payment_status] ?? $r->payment_status }}</b>
+        <span class="badge p-{{ $r->payment_status }}">{{ $r->paymentLabel() }}</span>
+        @if($r->payment_status === 'paid')
+          <small style="margin-left:.35rem">{{ $r->payment_method === 'cash' ? 'Cash' : 'QRIS' }}{{ $r->paid_at ? ' · '.$r->paid_at->translatedFormat('j M Y, H:i').' WIB' : '' }}</small>
+        @endif
       </p>
-      <div>
-        @if($r->payment_status === 'unpaid' && in_array($r->status, ['menunggu', 'dikonfirmasi']))
+      <div class="rsv-acts">
+        @if($r->payment_status === 'paid')
+          <a class="btn sm ghost link" href="{{ route('riwayat.nota', $r) }}">Lihat / Cetak Nota</a>
+        @elseif($r->payment_status === 'unpaid' && in_array($r->status, ['menunggu', 'dikonfirmasi']))
           @if($r->snap_token)
             <button class="btn sm" type="button" data-snap-token="{{ $r->snap_token }}" data-cek-url="{{ route('riwayat.cek', $r) }}">Bayar QRIS</button>
+            <form method="POST" action="{{ route('riwayat.cek', $r) }}">
+              @csrf
+              <button class="btn sm ghost" type="submit">Cek status</button>
+            </form>
           @else
             <form method="POST" action="{{ route('riwayat.bayar', $r) }}">
               @csrf
               <button class="btn sm" type="submit">Buat pembayaran</button>
             </form>
           @endif
-        @endif
-        @if($r->status === 'menunggu')
-          <form method="POST" action="{{ route('riwayat.batal', $r) }}" onsubmit="return confirm('Batalkan reservasi {{ $r->kode }}?')">
-            @csrf @method('PATCH')
-            <button class="btn sm danger" type="submit">Batalkan</button>
+        @elseif($r->payment_status === 'expired' && in_array($r->status, ['menunggu', 'dikonfirmasi']))
+          <form method="POST" action="{{ route('riwayat.bayar', $r) }}">
+            @csrf
+            <button class="btn sm" type="submit">Buat pembayaran baru</button>
           </form>
+        @endif
+
+        @if($r->status === 'menunggu')
+          @if($r->sisaUbahJadwal() > 0)
+            <a class="btn sm ghost link" href="{{ route('riwayat.jadwal.edit', $r) }}">Ubah jadwal (sisa {{ $r->sisaUbahJadwal() }}×)</a>
+          @else
+            <span class="badge s-Dibatalkan" title="Maksimal {{ \App\Models\Reservation::MAX_UBAH_JADWAL }} kali ganti sesi sudah tercapai">Batas ubah jadwal habis ({{ \App\Models\Reservation::MAX_UBAH_JADWAL }}/{{ \App\Models\Reservation::MAX_UBAH_JADWAL }})</span>
+          @endif
+          @if($r->payment_status !== 'paid')
+            <form method="POST" action="{{ route('riwayat.batal', $r) }}" onsubmit="return confirm('Batalkan reservasi {{ $r->kode }}?')">
+              @csrf @method('PATCH')
+              <button class="btn sm danger" type="submit">Batalkan</button>
+            </form>
+          @endif
         @endif
       </div>
 
@@ -40,39 +62,34 @@
               <div>@include('partials.stars', ['rating' => $rv->rating]) <b>Ulasan Anda</b>
                 @unless($rv->is_visible)<span class="rv-hid">disembunyikan admin</span>@endunless
                 @if($rv->komentar)<p>{{ $rv->komentar }}</p>@endif
+                @if($rv->foto)
+                  <a class="rv-mini-photo" href="{{ asset($rv->foto) }}" target="_blank" rel="noopener noreferrer">
+                    <img src="{{ asset($rv->foto) }}" alt="Foto bukti ulasan" loading="lazy">
+                  </a>
+                @endif
+                @if($rv->balasan_admin)
+                  <div class="rv-reply" style="margin-top:.6rem">
+                    <div class="rv-reply-head">
+                      <b>Balasan Admin · LED Speed #9thGarage</b>
+                      @if($rv->balasan_at)<small>{{ $rv->balasan_at->translatedFormat('j M Y') }}</small>@endif
+                    </div>
+                    <p>{{ $rv->balasan_admin }}</p>
+                  </div>
+                @endif
               </div>
-              <button class="btn sm ghost" type="button" data-rv-toggle="rv-{{ $r->id }}">Ubah</button>
+              <div class="rsv-acts">
+                <a class="btn sm ghost link" href="{{ route('ulasan', ['reservasi' => $r->id]) }}#tulis-ulasan">Ubah ulasan</a>
+                <form method="POST" action="{{ route('ulasan.hapus', $r) }}" onsubmit="return confirm('Hapus ulasan ini?')">
+                  @csrf @method('DELETE')
+                  <button class="btn sm danger" type="submit">Hapus</button>
+                </form>
+              </div>
             </div>
           @else
-            <p class="rv-ask"><b>Bagaimana servisnya?</b> Beri rating agar pelanggan lain terbantu.</p>
-            <button class="btn sm" type="button" data-rv-toggle="rv-{{ $r->id }}">Beri ulasan</button>
-          @endif
-
-          <form id="rv-{{ $r->id }}" class="rv-form" method="POST" action="{{ route('ulasan.simpan', $r) }}"
-                @if(! $errors->has('rating') && ! $errors->has('komentar') || old('rsv') != $r->id) hidden @endif>
-            @csrf
-            <input type="hidden" name="rsv" value="{{ $r->id }}">
-            @php $nilai = (int) (old('rsv') == $r->id ? old('rating') : ($rv->rating ?? 0)); @endphp
-            <fieldset class="rate">
-              <legend>Rating</legend>
-              @for($i = 5; $i >= 1; $i--)
-                <input type="radio" id="rt-{{ $r->id }}-{{ $i }}" name="rating" value="{{ $i }}" @checked($nilai === $i)>
-                <label for="rt-{{ $r->id }}-{{ $i }}" title="{{ $i }} bintang"><span class="sr">{{ $i }} bintang</span>★</label>
-              @endfor
-            </fieldset>
-            @if(old('rsv') == $r->id) @error('rating')<p class="err">{{ $message }}</p>@enderror @endif
-            <label for="kmt-{{ $r->id }}">Ulasan (opsional)</label>
-            <textarea id="kmt-{{ $r->id }}" name="komentar" maxlength="500" placeholder="Ceritakan pengalaman servis Anda">{{ old('rsv') == $r->id ? old('komentar') : ($rv->komentar ?? '') }}</textarea>
-            @if(old('rsv') == $r->id) @error('komentar')<p class="err">{{ $message }}</p>@enderror @endif
-            <div class="rv-actions">
-              <button class="btn sm" type="submit">Simpan ulasan</button>
+            <div class="rv-done">
+              <p class="rv-ask" style="margin:0"><b>Bagaimana servisnya?</b> Beri rating, foto bukti, dan komentar di halaman Ulasan.</p>
+              <a class="btn sm link" href="{{ route('ulasan', ['reservasi' => $r->id]) }}#tulis-ulasan">Beri ulasan</a>
             </div>
-          </form>
-          @if($rv)
-            <form class="rv-del" method="POST" action="{{ route('ulasan.hapus', $r) }}" onsubmit="return confirm('Hapus ulasan ini?')">
-              @csrf @method('DELETE')
-              <button class="btn sm danger" type="submit">Hapus ulasan</button>
-            </form>
           @endif
         </div>
       @endif
@@ -84,28 +101,29 @@
 @endsection
 
 @push('scripts')
-<script src="https://app.sandbox.midtrans.com/snap/snap.js"
+<script src="{{ config('services.midtrans.is_production') ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}"
         data-client-key="{{ config('services.midtrans.client_key') }}"></script>
-<script>
-  document.addEventListener('click', function (e) {
-    const tg = e.target.closest('[data-rv-toggle]');
-    if (tg) { const f = document.getElementById(tg.dataset.rvToggle); f.hidden = !f.hidden; return; }
-  });
-</script>
 <script>
   document.addEventListener('click', function (e) {
     const btn = e.target.closest('[data-snap-token]');
     if (!btn) return;
 
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    let sudah = false;
     // Tanya status ke server (yang bertanya ke Midtrans), lalu muat ulang halaman.
-    const segarkan = () => fetch(btn.dataset.cekUrl, {
-      method: 'POST',
-      headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-    }).finally(() => location.reload());
+    const segarkan = () => {
+      if (sudah) return;
+      sudah = true;
+      fetch(btn.dataset.cekUrl, {
+        method: 'POST',
+        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+      }).finally(() => location.reload());
+    };
 
     snap.pay(btn.dataset.snapToken, {
       onSuccess: segarkan,
+      onPending: segarkan,
+      onError: segarkan,
       onClose: segarkan,
     });
   });

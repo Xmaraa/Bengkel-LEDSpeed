@@ -8,7 +8,8 @@ async function loadSlots() {
   if (!d) { wrap.innerHTML = '<p class="err" style="color:var(--muted)">Pilih tanggal dulu.</p>'; return; }
   wrap.innerHTML = '<p class="err" style="color:var(--muted)">Memuat jam…</p>';
   try {
-    const res = await fetch(wrap.dataset.url + '?tanggal=' + encodeURIComponent(d), { headers: { 'Accept': 'application/json' } });
+    const sep = wrap.dataset.url.includes('?') ? '&' : '?';
+    const res = await fetch(wrap.dataset.url + sep + 'tanggal=' + encodeURIComponent(d), { headers: { 'Accept': 'application/json' } });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (data.closed) {

@@ -11,8 +11,9 @@
 </head>
 <body class="@yield('body_class')">
 @php
-  // GANTI dengan alamat Instagram resmi bengkel, contoh: https://www.instagram.com/ledspeed.9thgarage/
-  $instagramUrl = 'https://www.instagram.com/GANTI_USERNAME/';
+  $instagramUrl = 'https://www.instagram.com/ledspeed_9th?lqvp=dHhmY2N0YW5jOGQ5';
+  $tiktokUrl = 'https://www.tiktok.com/@ledspeed9th?_r=1&_t=ZS-9BwlkJ0EBmC';
+  $gmapsUrl = 'https://maps.app.goo.gl/5xihvaeztJssq1am6';
   $isAuth = auth()->check();
   $isAdmin = $isAuth && auth()->user()->isAdmin();
   $ic = [
@@ -32,6 +33,7 @@
   // [label, ikon, route, pola aktif, label pendek]
   $nav = [['Beranda','home','home','home','Beranda'], ['Layanan','list','layanan','layanan','Layanan'], ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi']];
   if ($isAuth && ! $isAdmin) $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
+  if (! $isAdmin) $nav[] = ['Ulasan','star','ulasan','ulasan','Ulasan'];
   if ($isAdmin) {
     $nav[] = ['Admin','shield','admin.reservasi','admin.reservasi*','Admin'];
     $nav[] = ['Kelola Layanan','build','admin.layanan','admin.layanan*','Kelola'];
@@ -43,8 +45,8 @@
 
 <header class="top"><div class="bar">
   <a class="brand" href="{{ route('home') }}" aria-label="LED Speed #9thGarage">
-    <img class="logo-l" src="{{ asset('assets/logo-light.png') }}" alt="LED Speed #9thGarage" width="686" height="176">
-    <img class="logo-d" src="{{ asset('assets/logo-dark.png') }}" alt="" width="686" height="176">
+    <img class="logo-l" src="{{ asset('assets/logo-light.png') }}?v=2" alt="LED Speed #9thGarage" width="843" height="160">
+    <img class="logo-d" src="{{ asset('assets/logo-dark.png') }}?v=2" alt="" width="824" height="160">
   </a>
   <nav class="dnav" aria-label="Menu utama">
     @foreach($nav as $i)
@@ -64,6 +66,12 @@
     <a class="theme" href="{{ $instagramUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Instagram LED Speed (buka di tab baru)" title="Instagram">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.4" cy="6.6" r="1.2" fill="currentColor"/></svg>
     </a>
+    <a class="theme" href="{{ $tiktokUrl }}" target="_blank" rel="noopener noreferrer" aria-label="TikTok LED Speed (buka di tab baru)" title="TikTok">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 5.82A4.28 4.28 0 0115.54 3h-3.09v12.4a2.59 2.59 0 01-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6a2.6 2.6 0 012.6-2.6c.27 0 .52.04.76.12V9.66a5.8 5.8 0 00-.76-.05A5.68 5.68 0 004.18 15.3 5.68 5.68 0 009.86 21a5.68 5.68 0 005.68-5.68V9.01a7.35 7.35 0 004.28 1.38V7.3a4.28 4.28 0 01-3.22-1.48z"/></svg>
+    </a>
+    <a class="theme" href="{{ $gmapsUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Lokasi Google Maps LED Speed (buka di tab baru)" title="Lokasi Google Maps">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>
+    </a>
     <button class="theme" id="themeBtn" type="button" aria-label="Ganti mode gelap / terang">
       <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 109 9c0-.5 0-1-.1-1.4A5.5 5.5 0 0113.4 3.1 9 9 0 0012 3z"/></svg>
       <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a5 5 0 100 10 5 5 0 000-10zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM1 11h3v2H1v-2zm19 0h3v2h-3v-2zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zm12.1 12.1l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1zM17.7 7.7l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1z"/></svg>
@@ -78,9 +86,15 @@
 </main>
 
 <footer class="foot"><div class="foot-in">
-  <a class="brand" href="{{ route('home') }}"><img src="{{ asset('assets/logo-dark.png') }}" alt="LED Speed #9thGarage" width="686" height="176"></a>
+  <a class="brand" href="{{ route('home') }}"><img src="{{ asset('assets/logo-light.png') }}?v=2" alt="LED Speed #9thGarage" width="843" height="160"></a>
   <p>Senin–Sabtu, 08.00–16.00 WIB<br>Minggu tutup</p>
-  <div class="foot-links"><a href="{{ route('reservasi.create') }}">Reservasi</a><a href="{{ $instagramUrl }}" target="_blank" rel="noopener noreferrer">Instagram</a></div>
+  <div class="foot-links">
+    <a href="{{ route('reservasi.create') }}">Reservasi</a>
+    <a href="{{ route('ulasan') }}">Ulasan</a>
+    <a href="{{ $gmapsUrl }}" target="_blank" rel="noopener noreferrer">Google Maps</a>
+    <a href="{{ $instagramUrl }}" target="_blank" rel="noopener noreferrer">Instagram</a>
+    <a href="{{ $tiktokUrl }}" target="_blank" rel="noopener noreferrer">TikTok</a>
+  </div>
 </div></footer>
 
 {{-- Navigasi bawah (HP) --}}

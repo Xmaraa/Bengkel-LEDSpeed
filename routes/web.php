@@ -17,6 +17,7 @@ use App\Http\Middleware\EnsurePhone;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/layanan', [HomeController::class, 'layanan'])->name('layanan');
 Route::get('/produk', [HomeController::class, 'products'])->name('produk');
+Route::get('/ulasan', [ReviewController::class, 'index'])->name('ulasan');
 
 // Webhook Midtrans (dipanggil server Midtrans, bukan pengguna; bebas CSRF di bootstrap/app.php)
 Route::post('/midtrans/callback', [ReservationController::class, 'callback'])->name('midtrans.callback');
@@ -44,9 +45,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/reservasi', [ReservationController::class, 'store'])->name('reservasi.store');
 
         Route::get('/riwayat', [ReservationController::class, 'index'])->name('riwayat');
+        Route::get('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'editSchedule'])->name('riwayat.jadwal.edit');
+        Route::patch('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'updateSchedule'])->name('riwayat.jadwal.update');
+        Route::get('/riwayat/{reservation}/nota', [ReservationController::class, 'nota'])->name('riwayat.nota');
         Route::patch('/riwayat/{reservation}/batal', [ReservationController::class, 'cancel'])->name('riwayat.batal');
         Route::post('/riwayat/{reservation}/bayar', [ReservationController::class, 'bayar'])->name('riwayat.bayar');
         Route::post('/riwayat/{reservation}/cek-bayar', [ReservationController::class, 'cekBayar'])->name('riwayat.cek');
+        Route::post('/ulasan', [ReviewController::class, 'storeFromPage'])->name('ulasan.kirim');
         Route::post('/riwayat/{reservation}/ulasan', [ReviewController::class, 'store'])->name('ulasan.simpan');
         Route::delete('/riwayat/{reservation}/ulasan', [ReviewController::class, 'destroy'])->name('ulasan.hapus');
     });
@@ -56,9 +61,11 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', EnsureRole::class.':admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/reservasi', [AdminReservationController::class, 'index'])->name('reservasi');
     Route::patch('/reservasi/{reservation}/status', [AdminReservationController::class, 'updateStatus'])->name('reservasi.status');
+    Route::patch('/reservasi/{reservation}/bayar-cash', [AdminReservationController::class, 'markPaidCash'])->name('reservasi.cash');
     Route::delete('/reservasi/{reservation}', [AdminReservationController::class, 'destroy'])->name('reservasi.hapus');
 
     Route::get('/ulasan', [AdminReviewController::class, 'index'])->name('ulasan');
+    Route::patch('/ulasan/{review}/balas', [AdminReviewController::class, 'reply'])->name('ulasan.balas');
     Route::patch('/ulasan/{review}', [AdminReviewController::class, 'toggle'])->name('ulasan.toggle');
     Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('ulasan.hapus');
 
