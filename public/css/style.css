@@ -360,7 +360,6 @@ body.nav-bottom .bnav a,body.nav-bottom .bnav button{font-size:.62rem;letter-spa
 @media(max-width:760px){
   body.nav-bottom{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
   body.nav-bottom .bnav{left:0;right:0;bottom:0;transform:none;width:100%;border-radius:0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
-<<<<<<< HEAD
 }
 
 /* ===== Halaman Produk ===== */
@@ -437,6 +436,3 @@ body.nav-bottom .bnav a,body.nav-bottom .bnav button{font-size:.62rem;letter-spa
 .rv-ops form{display:inline-block;margin-right:.3rem}
 /* Tombol booking selalu terlihat di kartu layanan (kiri, di bawah deskripsi) */
 a.btn.link.ly-book{margin-top:1rem}
-=======
-}
->>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013

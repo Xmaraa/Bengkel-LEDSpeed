@@ -5,10 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-<<<<<<< HEAD
 use Illuminate\Database\Eloquent\Relations\HasOne;
-=======
->>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
 
 class Reservation extends Model
 {
@@ -50,13 +47,9 @@ class Reservation extends Model
     {
         return $this->belongsTo(Service::class);
     }
-<<<<<<< HEAD
 
     public function review(): HasOne
     {
         return $this->hasOne(Review::class);
     }
 }
-=======
-}
->>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013

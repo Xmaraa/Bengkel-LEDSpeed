@@ -29,8 +29,4 @@ class Product extends Model
     {
         return self::KATEGORI[$this->kategori] ?? ucfirst($this->kategori);
     }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 373da9c5d0d241df8fc699ebd6636baa67f26013
