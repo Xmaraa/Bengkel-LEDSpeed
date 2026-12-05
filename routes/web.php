@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\ServiceController as AdminServiceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Middleware\EnsureRole;
@@ -35,6 +36,10 @@ Route::middleware('guest')->group(function () {
 // Pelanggan (sudah login)
 Route::middleware('auth')->group(function () {
     Route::post('/keluar', [AuthController::class, 'logout'])->name('logout');
+
+    Route::get('/akun', [ProfileController::class, 'edit'])->name('akun.edit');
+    Route::patch('/akun/profil', [ProfileController::class, 'updateProfile'])->name('akun.profil');
+    Route::patch('/akun/password', [ProfileController::class, 'updatePassword'])->name('akun.password');
 
     Route::get('/lengkapi-data', [AuthController::class, 'showPhone'])->name('phone.show');
     Route::post('/lengkapi-data', [AuthController::class, 'savePhone'])->name('phone.simpan');

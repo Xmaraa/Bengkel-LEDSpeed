@@ -55,6 +55,8 @@
   </nav>
   <div class="hact">
     @auth
+      <a class="pill desk" href="{{ route('akun.edit') }}" @if(request()->routeIs('akun.*')) aria-current="page" @endif title="Pengaturan akun ({{ auth()->user()->username ? '@'.auth()->user()->username : auth()->user()->name }})">Akun</a>
+      <a class="theme mob-only" href="{{ route('akun.edit') }}" @if(request()->routeIs('akun.*')) aria-current="page" @endif aria-label="Pengaturan Akun" title="Pengaturan Akun">{!! $icon('user') !!}</a>
       <form class="desk" method="POST" action="{{ route('logout') }}">@csrf<button class="pill" type="submit" title="{{ auth()->user()->name }}">Keluar</button></form>
     @else
       <a class="pill desk" href="{{ route('login') }}">Masuk</a>
@@ -108,6 +110,8 @@
     <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>{!! $icon('user') !!}<span>Masuk</span></a>
   @endauth
 </nav>
+
+@include('partials.wa-widget')
 
 <script>document.getElementById('themeBtn').addEventListener('click',function(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){}});</script>
 @stack('scripts')

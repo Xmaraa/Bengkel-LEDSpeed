@@ -9,8 +9,8 @@
   <div class="or">ATAU</div>
   <form method="POST" action="{{ route('login.proses') }}">
     @csrf
-    <label for="email">Email</label>
-    <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus autocomplete="email">
+    <label for="email">Email atau Username</label>
+    <input id="email" name="email" type="text" value="{{ old('email') }}" placeholder="email@contoh.com atau username" required autofocus autocomplete="username">
     <label for="password">Password</label>
     <input id="password" name="password" type="password" required autocomplete="current-password">
     <label style="display:flex;gap:.5rem;align-items:center;font-weight:400"><input type="checkbox" name="remember" style="width:auto"> Ingat saya</label>

@@ -90,6 +90,39 @@
     tabs.forEach((t) => t.addEventListener('click', () => setTab(t.dataset.lyTab)));
     const h = location.hash.replace('#', '');
     if (h === 'umum' || h === 'spesial') setTab(h);
+
+    const openModal = (id) => {
+      const dlg = document.getElementById(id);
+      if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+    };
+
+    document.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-ly-close]');
+      if (closeBtn) {
+        const dlg = closeBtn.closest('dialog');
+        if (dlg) dlg.close();
+        return;
+      }
+
+      if (e.target.tagName === 'DIALOG' && e.target.classList.contains('ly-modal')) {
+        const rect = e.target.getBoundingClientRect();
+        const inside = rect.top <= e.clientY && e.clientY <= rect.bottom && rect.left <= e.clientX && e.clientX <= rect.right;
+        if (!inside) e.target.close();
+        return;
+      }
+
+      if (e.target.closest('a, button')) return;
+      const card = e.target.closest('[data-ly-modal]');
+      if (card) openModal(card.dataset.lyModal);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-ly-modal]');
+      if (!card || e.target.closest('a, button')) return;
+      e.preventDefault();
+      openModal(card.dataset.lyModal);
+    });
   })();
 </script>
 @endpush

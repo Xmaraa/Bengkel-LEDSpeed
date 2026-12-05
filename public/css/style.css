@@ -374,10 +374,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary)}
 .ly-sec.special .ly-card{border-left:4px solid var(--primary)}
 .ly-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem;align-items:start}
 @media(max-width:760px){.ly-list{grid-template-columns:1fr}}
-.ly-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06),0 10px 24px rgba(0,0,0,.07)}
-.ly-card.pop{border:2px solid var(--primary)}
+.ly-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06),0 10px 24px rgba(0,0,0,.07);cursor:pointer;transition:transform .22s cubic-bezier(.16,1,.3,1),box-shadow .22s ease,border-color .22s ease}
+.ly-card:hover,.ly-card:focus-visible{transform:translateY(-6px) scale(1.018);border-color:var(--primary);box-shadow:0 18px 38px rgba(0,0,0,.16)}
+.ly-card:active{transform:translateY(-2px) scale(1.005)}
+.ly-card.pop{border:2px solid var(--primary);box-shadow:0 12px 28px rgba(181,18,27,.16)}
+.ly-card.pop:hover,.ly-card.pop:focus-visible{box-shadow:0 20px 42px rgba(181,18,27,.26)}
 .ly-row{display:flex;justify-content:space-between;align-items:flex-start;gap:1.1rem;padding:1.35rem;list-style:none;cursor:pointer}
-div.ly-row{cursor:default}
+.ly-hint{display:inline-flex;align-items:center;gap:.3rem;margin-top:.2rem;color:var(--primary);font:700 .72rem var(--font);letter-spacing:.08em;text-transform:uppercase}
+.ly-modal-tag{padding:.26rem .55rem;border-radius:4px;background:var(--alt);border:1px solid var(--line);color:var(--ink);font:700 .7rem var(--font);letter-spacing:.1em;text-transform:uppercase}
+a.btn.ly-wa-btn{background:#16a34a;color:#fff;box-shadow:none}
+a.btn.ly-wa-btn:hover{background:#15803d}
 .ly-row::-webkit-details-marker{display:none}
 .ly-main{flex:1;min-width:0}
 .ly-badge{display:inline-block;margin-bottom:.5rem;padding:.22rem .55rem;border-radius:4px;background:var(--alt);color:var(--primary);font:700 .68rem var(--font);letter-spacing:.12em;text-transform:uppercase}
@@ -610,3 +616,99 @@ a.btn.link.ly-book{margin-top:1rem}
 .adm-reply-form{margin-top:.5rem;display:grid;gap:.45rem}
 .adm-reply-form textarea{min-height:66px;font-size:.88rem}
 .adm-reply-acts{display:flex;gap:.4rem}
+
+/* ===== Pengaturan Akun (Ganti Username & Password) ===== */
+.mob-only{display:none}
+@media(max-width:760px){.mob-only{display:grid}}
+.pill[aria-current="page"]{background:var(--primary);color:#fff}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.akun-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1.3rem}
+.akun-badge-card{display:flex;align-items:center;gap:.7rem;padding:.65rem .95rem;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.akun-badge-card b{display:block;line-height:1.25;font-size:.96rem}
+.akun-badge-card small{color:var(--muted);font-size:.82rem}
+.akun-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem;align-items:start}
+@media(max-width:760px){.akun-grid{grid-template-columns:1fr}}
+.akun-grid input:disabled{opacity:.68;cursor:not-allowed}
+
+/* ===== Floating Chat Widget -> WhatsApp ===== */
+.wa-root{position:fixed;right:20px;bottom:20px;z-index:45;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.wa-fab{position:relative;width:58px;height:58px;padding:0;border-radius:50%;border:3px solid #fff;background:#141417;box-shadow:0 10px 28px rgba(0,0,0,.32);cursor:pointer;overflow:visible;display:grid;place-items:center;transition:transform .18s ease,box-shadow .18s ease}
+.wa-fab:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 14px 32px rgba(0,0,0,.38)}
+.wa-fab img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.wa-fab-dot{position:absolute;right:1px;bottom:1px;width:14px;height:14px;border-radius:50%;background:#22c55e;border:2.5px solid #fff}
+
+.wa-panel{width:min(360px,calc(100vw - 24px));border-radius:18px;overflow:hidden;background:#fff;color:#141417;border:1px solid rgba(0,0,0,.1);box-shadow:0 20px 50px rgba(0,0,0,.32);display:flex;flex-direction:column;transform-origin:bottom right;animation:waPop .18s ease}
+.wa-panel[hidden]{display:none}
+@keyframes waPop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+
+.wa-head{background:#141417;color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wa-head-info{display:flex;align-items:center;gap:11px;min-width:0}
+.wa-avatar{width:40px;height:40px;border-radius:50%;overflow:hidden;border:2px solid rgba(255,255,255,.25);background:#000;flex-shrink:0;display:grid;place-items:center}
+.wa-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.wa-title{display:block;font-size:.96rem;line-height:1.25;color:#fff}
+.wa-status{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;color:#f5c542;margin-top:2px}
+.wa-status i{width:7px;height:7px;border-radius:50%;background:#f5c542;display:inline-block}
+.wa-head-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.wa-reset,.wa-close{width:32px;height:32px;border:0;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center;cursor:pointer;flex-shrink:0;transition:background .15s}
+.wa-reset[hidden]{display:none}
+.wa-reset:hover,.wa-close:hover{background:rgba(255,255,255,.22)}
+.wa-reset svg,.wa-close svg{width:18px;height:18px;fill:currentColor}
+
+.wa-body{background:#f7f8fb;padding:24px 18px;min-height:280px;max-height:360px;overflow-y:auto;display:flex;align-items:center;justify-content:center}
+.wa-body.has-chat{display:block;padding:14px 14px 16px}
+.wa-empty[hidden],.wa-thread[hidden]{display:none}
+.wa-empty{text-align:center;max-width:290px;display:flex;flex-direction:column;align-items:center}
+.wa-bubble-ico{width:42px;height:42px;border-radius:50%;background:#eceef5;color:#8e95b0;display:grid;place-items:center;margin-bottom:12px}
+.wa-bubble-ico svg{width:22px;height:22px;fill:currentColor}
+.wa-empty h4{margin:0 0 6px;font-size:.96rem;font-weight:700;color:#181a20}
+.wa-empty p{margin:0;font-size:.82rem;line-height:1.5;color:#686e82}
+
+.wa-quick{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px}
+.wa-quick button{border:1px solid #d7dbe6;background:#fff;color:#272a34;border-radius:999px;padding:5px 11px;font-size:.74rem;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.wa-quick button:hover{border-color:var(--primary);color:var(--primary);background:rgba(181,18,27,.05)}
+
+.wa-thread{display:flex;flex-direction:column;gap:10px}
+.wa-msg{display:flex;flex-direction:column;gap:6px;max-width:88%;animation:waPop .16s ease}
+.wa-msg-user{align-self:flex-end;align-items:flex-end}
+.wa-msg-bot{align-self:flex-start;align-items:flex-start}
+.wa-bubble{padding:9px 12px;border-radius:14px;font-size:.84rem;line-height:1.5;white-space:pre-line;word-break:break-word}
+.wa-msg-user .wa-bubble{background:#141417;color:#fff;border-bottom-right-radius:4px}
+.wa-msg-bot .wa-bubble{background:#fff;color:#181a20;border:1px solid #e2e6f0;border-bottom-left-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.wa-msg-acts{display:flex;flex-wrap:wrap;gap:6px}
+.wa-act-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;font-size:.76rem;font-weight:700;text-decoration:none;transition:transform .12s,background .15s}
+.wa-act-btn:hover{transform:translateY(-1px)}
+.wa-act-wa{background:#16a34a;color:#fff}
+.wa-act-wa:hover{background:#15803d}
+.wa-act-link{background:#fff;color:var(--primary);border:1px solid rgba(181,18,27,.35)}
+.wa-act-link:hover{background:rgba(181,18,27,.08)}
+.wa-msg-sugs{display:flex;flex-wrap:wrap;gap:5px}
+.wa-msg-sugs button{border:1px solid #d7dbe6;background:#fff;color:#272a34;border-radius:999px;padding:4px 10px;font-size:.73rem;font-weight:600;cursor:pointer}
+.wa-msg-sugs button:hover{border-color:var(--primary);color:var(--primary)}
+
+.wa-foot{background:#fff;border-top:1px solid #e5e7ef;padding:12px;display:flex;align-items:center;gap:8px}
+.wa-input{flex:1;min-height:42px;max-height:96px;padding:9px 13px;border:1.5px solid #cbd2e1;border-radius:14px;background:#fff;color:#141417;font-size:.9rem;line-height:1.35;resize:none}
+.wa-input:focus{outline:none;border-color:#2c5282;box-shadow:0 0 0 2px rgba(44,82,130,.15)}
+.wa-send{width:42px;height:42px;border:0;border-radius:12px;background:#141417;color:#fff;display:grid;place-items:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
+.wa-send:hover{background:var(--primary);transform:translateY(-1px)}
+.wa-send svg{width:19px;height:19px;fill:currentColor}
+
+:root[data-theme="dark"] .wa-panel{background:#18181c;color:#eceef1;border-color:#2e3038}
+:root[data-theme="dark"] .wa-body{background:#121216}
+:root[data-theme="dark"] .wa-bubble-ico{background:#242630;color:#9da4bc}
+:root[data-theme="dark"] .wa-empty h4{color:#f3f4f6}
+:root[data-theme="dark"] .wa-empty p{color:#a1a6b8}
+:root[data-theme="dark"] .wa-quick button,:root[data-theme="dark"] .wa-msg-sugs button{background:#1d1e24;border-color:#323542;color:#d6d9e4}
+:root[data-theme="dark"] .wa-quick button:hover,:root[data-theme="dark"] .wa-msg-sugs button:hover{border-color:var(--primary);color:#fff;background:rgba(225,29,42,.18)}
+:root[data-theme="dark"] .wa-msg-user .wa-bubble{background:var(--primary);color:#fff}
+:root[data-theme="dark"] .wa-msg-bot .wa-bubble{background:#1d1f26;color:#f3f4f6;border-color:#2f323e}
+:root[data-theme="dark"] .wa-act-link{background:#1d1f26;color:#ff7b82;border-color:rgba(225,29,42,.45)}
+:root[data-theme="dark"] .wa-foot{background:#18181c;border-top-color:#2a2c34}
+:root[data-theme="dark"] .wa-input{background:#101013;border-color:#343744;color:#f3f4f6}
+:root[data-theme="dark"] .wa-send{background:var(--primary)}
+:root[data-theme="dark"] .wa-send:hover{background:#c8102e}
+
+@media(max-width:760px){
+  .wa-root{right:14px;bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+  .wa-fab{width:52px;height:52px}
+  .wa-body{min-height:220px;padding:22px 16px}
+}

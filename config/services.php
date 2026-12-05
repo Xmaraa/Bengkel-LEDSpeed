@@ -36,4 +36,9 @@ return [
         'signature_key' => env('MIDTRANS_SIGNATURE_KEY'),
     ],
 
+    'whatsapp' => [
+        'number' => env('WHATSAPP_NUMBER', '6281200000000'),
+        'cs_name' => env('WHATSAPP_CS_NAME', 'CS LED Speed'),
+    ],
+
 ];
