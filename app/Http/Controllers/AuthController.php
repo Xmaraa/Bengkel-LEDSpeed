@@ -34,7 +34,7 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         return redirect()->intended(
-            Auth::user()->role === 'admin' ? route('admin.reservasi') : route('reservasi.create')
+            Auth::user()->canAccessAdminPanel() ? route('admin.reservasi') : route('reservasi.create')
         );
     }
 

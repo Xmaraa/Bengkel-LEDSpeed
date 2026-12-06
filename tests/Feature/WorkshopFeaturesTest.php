@@ -88,31 +88,25 @@ class WorkshopFeaturesTest extends TestCase
             'total_amount' => 150000,
         ]);
 
-        // Tanpa filter: tampil semua + ringkasan (2 hari ini, 2 menunggu, Rp150.000 masuk)
+        // Panel admin hanya menampilkan reservasi lunas yang aktif (yang belum bayar/kedaluwarsa dipindah ke Riwayat Belum Dibayar)
         $res = $this->actingAs($admin)->get(route('admin.reservasi'));
         $res->assertOk()
-            ->assertSee('RSV-PAID-01')
-            ->assertSee('RSV-UNPD-02')
-            ->assertSee('RSV-EXPR-03')
+            ->assertSee($rPaid->kode)
+            ->assertDontSee($rUnpaid->kode)
+            ->assertDontSee($rExpired->kode)
             ->assertSee('Rp150.000')
             ->assertSee('1 transaksi lunas')
             ->assertSee('Lunas')
-            ->assertSee('Belum dibayar')
-            ->assertSee('Kedaluwarsa');
+            ->assertSee('Belum dibayar');
 
-        // Filter Lunas
-        $this->actingAs($admin)->get(route('admin.reservasi', ['pembayaran' => 'paid']))
+        // Tab Riwayat Belum Dibayar menampilkan bukti transaksi unpaid & expired
+        $this->actingAs($admin)->get(route('riwayat', ['tab' => 'belum-bayar']))
             ->assertOk()
-            ->assertSee($rPaid->kode)
-            ->assertDontSee($rUnpaid->kode)
-            ->assertDontSee($rExpired->kode);
-
-        // Filter Kedaluwarsa
-        $this->actingAs($admin)->get(route('admin.reservasi', ['pembayaran' => 'expired']))
-            ->assertOk()
+            ->assertSee($rUnpaid->kode)
             ->assertSee($rExpired->kode)
             ->assertDontSee($rPaid->kode)
-            ->assertDontSee($rUnpaid->kode);
+            ->assertSee('Validasi Cash')
+            ->assertSee('Kedaluwarsa');
     }
 
     public function test_bayar_ulang_saat_qr_kedaluwarsa_memakai_order_id_baru(): void
@@ -565,5 +559,471 @@ class WorkshopFeaturesTest extends TestCase
             ->assertSee('LUNAS')
             ->assertSee('Pembayaran Lunas')
             ->assertSee(route('riwayat.nota', $r), false);
+    }
+
+    public function test_admin_menampilkan_total_pendapatan_cash_dan_qris_serta_filter_metode(): void
+    {
+        $admin = $this->buatUser('admin', 'admin-rev@test.local');
+        $pelanggan = $this->buatUser('pelanggan', 'pelanggan-rev@test.local');
+        $serviceA = Service::create(['nama' => 'Servis Ringan', 'harga' => 100000, 'is_active' => true]);
+        $serviceB = Service::create(['nama' => 'Tune Up Pro', 'harga' => 250000, 'is_active' => true]);
+
+        // Lunas via Cash
+        $rCash = $this->buatReservasi($pelanggan, $serviceB, [
+            'kode' => 'RSV-CASH-101',
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+            'total_amount' => 250000,
+            'paid_at' => now(),
+        ]);
+
+        // Lunas via QRIS eksplisit
+        $rQris = $this->buatReservasi($pelanggan, $serviceA, [
+            'kode' => 'RSV-QRIS-102',
+            'payment_status' => 'paid',
+            'payment_method' => 'qris',
+            'total_amount' => 100000,
+            'paid_at' => now(),
+        ]);
+
+        // Lunas data lama (payment_method null) -> dihitung QRIS
+        $rQrisLama = $this->buatReservasi($pelanggan, $serviceA, [
+            'kode' => 'RSV-QRIS-103',
+            'payment_status' => 'paid',
+            'payment_method' => null,
+            'total_amount' => 125000,
+            'paid_at' => now(),
+        ]);
+
+        // Belum dibayar & kedaluwarsa -> tidak masuk pendapatan
+        $rUnpaid = $this->buatReservasi($pelanggan, $serviceB, [
+            'kode' => 'RSV-UNPD-104',
+            'payment_status' => 'unpaid',
+            'total_amount' => 250000,
+        ]);
+
+        // Total pendapatan = 250.000 + 100.000 + 125.000 = Rp475.000 (3 transaksi lunas)
+        // Cash = Rp250.000 (1 transaksi), QRIS = Rp225.000 (2 transaksi)
+        // Transaksi belum bayar (RSV-UNPD-104) tidak tampil di Panel Admin
+        $this->actingAs($admin)
+            ->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee('Total pendapatan')
+            ->assertSee('Rp475.000')
+            ->assertSee('3 transaksi lunas')
+            ->assertSee('Pendapatan Cash / Tunai')
+            ->assertSee('Rp250.000')
+            ->assertSee('1 transaksi lunas via Cash')
+            ->assertSee('Pendapatan QRIS')
+            ->assertSee('Rp225.000')
+            ->assertSee('2 transaksi lunas via QRIS')
+            ->assertSee('Pembayaran Cash / Tunai')
+            ->assertSee('Pembayaran QRIS')
+            ->assertSee('Cash / Tunai (1)')
+            ->assertSee('QRIS (2)')
+            ->assertDontSee($rUnpaid->kode);
+
+        // Filter metode Cash hanya menampilkan transaksi Cash lunas
+        $this->actingAs($admin)
+            ->get(route('admin.reservasi', ['metode' => 'cash']))
+            ->assertOk()
+            ->assertSee($rCash->kode)
+            ->assertDontSee($rQris->kode)
+            ->assertDontSee($rQrisLama->kode)
+            ->assertDontSee($rUnpaid->kode);
+
+        // Filter metode QRIS hanya menampilkan transaksi QRIS lunas
+        $this->actingAs($admin)
+            ->get(route('admin.reservasi', ['metode' => 'qris']))
+            ->assertOk()
+            ->assertSee($rQris->kode)
+            ->assertSee($rQrisLama->kode)
+            ->assertDontSee($rCash->kode)
+            ->assertDontSee($rUnpaid->kode);
+    }
+
+    public function test_reservasi_selesai_pindah_dari_panel_admin_ke_riwayat_dan_tidak_bisa_bayar_qris(): void
+    {
+        $admin = $this->buatUser('admin', 'admin-done@test.local');
+        $pelanggan = $this->buatUser('pelanggan', 'pelanggan-done@test.local');
+        $service = Service::create(['nama' => 'Ganti Oli', 'harga' => 90000, 'is_active' => true]);
+
+        $rAktifLunas = $this->buatReservasi($pelanggan, $service, [
+            'kode' => 'RSV-AKTIF-01',
+            'status' => 'dikonfirmasi',
+            'payment_status' => 'paid',
+            'payment_method' => 'qris',
+            'total_amount' => 90000,
+            'paid_at' => now(),
+        ]);
+
+        $rSelesaiLunas = $this->buatReservasi($pelanggan, $service, [
+            'kode' => 'RSV-DONE-PAID',
+            'status' => 'selesai',
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+            'total_amount' => 90000,
+            'paid_at' => now(),
+        ]);
+
+        $rSelesaiUnpaid = $this->buatReservasi($pelanggan, $service, [
+            'kode' => 'RSV-DONE-UNPD',
+            'status' => 'selesai',
+            'payment_status' => 'unpaid',
+            'payment_method' => 'cash',
+            'total_amount' => 90000,
+        ]);
+
+        // Panel admin hanya menampilkan reservasi aktif yang sudah lunas (tidak tampil selesai maupun belum bayar)
+        $this->actingAs($admin)
+            ->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee($rAktifLunas->kode)
+            ->assertDontSee($rSelesaiLunas->kode)
+            ->assertDontSee($rSelesaiUnpaid->kode)
+            ->assertSee('Rp180.000');
+
+        // Tab Riwayat Selesai hanya menampilkan yang selesai & sudah lunas (yang belum bayar tidak tercampur)
+        $this->actingAs($admin)
+            ->get(route('riwayat', ['tab' => 'selesai']))
+            ->assertOk()
+            ->assertSee('Riwayat reservasi selesai')
+            ->assertSee($rSelesaiLunas->kode)
+            ->assertDontSee($rSelesaiUnpaid->kode)
+            ->assertDontSee('Bayar QRIS');
+
+        // Tab Riwayat Belum Dibayar menyimpan bukti transaksi belum bayar (mis. kasir teledor lupa validasi cash)
+        $this->actingAs($admin)
+            ->get(route('riwayat', ['tab' => 'belum-bayar']))
+            ->assertOk()
+            ->assertSee($rSelesaiUnpaid->kode)
+            ->assertDontSee($rSelesaiLunas->kode)
+            ->assertSee('Validasi Cash')
+            ->assertDontSee('Bayar QRIS');
+
+        // Setelah divalidasi Cash oleh admin, data berpindah dari Belum Dibayar ke Riwayat Selesai & Lunas
+        $this->actingAs($admin)
+            ->patch(route('admin.reservasi.cash', $rSelesaiUnpaid))
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        $this->actingAs($admin)
+            ->get(route('riwayat', ['tab' => 'selesai']))
+            ->assertOk()
+            ->assertSee($rSelesaiUnpaid->kode);
+
+        $this->actingAs($admin)
+            ->get(route('riwayat', ['tab' => 'belum-bayar']))
+            ->assertOk()
+            ->assertDontSee($rSelesaiUnpaid->kode);
+    }
+
+    public function test_pilihan_metode_cash_saat_reservasi_dan_akses_pembayaran_admin(): void
+    {
+        $admin = $this->buatUser('admin', 'admin-pay@test.local');
+        $pelanggan = $this->buatUser('pelanggan', 'pelanggan-pay@test.local');
+        $service = Service::create(['nama' => 'Servis CVT', 'harga' => 120000, 'is_active' => true]);
+
+        $hariKerja = now()->addDay();
+        while ($hariKerja->isSunday()) {
+            $hariKerja->addDay();
+        }
+
+        // Form reservasi menampilkan pilihan QRIS & Cash / Tunai khusus untuk admin
+        $this->actingAs($admin)
+            ->get(route('reservasi.create'))
+            ->assertOk()
+            ->assertSee('Metode pembayaran')
+            ->assertSee('data-metode="cash"', false)
+            ->assertSee('Cash / Tunai')
+            ->assertSee(route('riwayat'), false); // Menu Riwayat kini tampil juga untuk admin
+
+        // Pelanggan tidak memiliki tombol pilih Cash dan melihat informasi bayar Cash hanya lewat admin/di bengkel
+        $this->actingAs($pelanggan)
+            ->get(route('reservasi.create'))
+            ->assertOk()
+            ->assertDontSee('data-metode="cash"', false)
+            ->assertSee('hanya bisa dilakukan melalui')
+            ->assertSee('admin / langsung di bengkel');
+
+        // Jika pelanggan memaksa kirim payment_method=cash via POST, backend tetap memproses sebagai QRIS
+        $mock = Mockery::mock(MidtransService::class);
+        $mock->shouldReceive('createQrisSnapToken')->once()->andReturn('snap-paksa-qris');
+        $this->app->instance(MidtransService::class, $mock);
+
+        $this->actingAs($pelanggan)->post(route('reservasi.store'), [
+            'jenis' => 'motor',
+            'plat' => 'L 7777 BB',
+            'service_id' => $service->id,
+            'tanggal' => $hariKerja->toDateString(),
+            'jam' => '13:00',
+            'payment_method' => 'cash',
+        ])->assertRedirect();
+
+        $rPelangganPaksa = Reservation::where('user_id', $pelanggan->id)->latest('id')->firstOrFail();
+        $this->assertSame('qris', $rPelangganPaksa->payment_method);
+        $this->assertSame('snap-paksa-qris', $rPelangganPaksa->snap_token);
+
+        // Admin membuat reservasi dengan metode Cash (tanpa perlu memanggil Midtrans)
+        $resStore = $this->actingAs($admin)->post(route('reservasi.store'), [
+            'jenis' => 'motor',
+            'plat' => 'L 5555 AA',
+            'service_id' => $service->id,
+            'tanggal' => $hariKerja->toDateString(),
+            'jam' => '11:00',
+            'payment_method' => 'cash',
+        ]);
+
+        $rCash = Reservation::where('user_id', $admin->id)->latest('id')->firstOrFail();
+        $resStore->assertRedirect(route('riwayat.pembayaran', $rCash));
+        $this->assertSame('cash', $rCash->payment_method);
+        $this->assertSame('unpaid', $rCash->payment_status);
+        $this->assertNull($rCash->snap_token);
+
+        // Halaman pembayaran menampilkan info Cash & tombol Tandai Lunas (Cash / Tunai) khusus admin
+        $this->actingAs($admin)
+            ->get(route('riwayat.pembayaran', $rCash))
+            ->assertOk()
+            ->assertSee('CASH / TUNAI (DI BENGKEL)')
+            ->assertSee('Tandai Lunas (Cash / Tunai)')
+            ->assertSee('Bayar via QRIS saja')
+            ->assertSee(route('admin.reservasi'), false);
+
+        // Reservasi belum dibayar tidak tampil di Panel Admin, tetapi tersimpan sebagai bukti di Riwayat -> Belum Dibayar
+        $rPelanggan = $this->buatReservasi($pelanggan, $service, [
+            'kode' => 'RSV-PLG-UNPD',
+            'payment_status' => 'unpaid',
+            'payment_method' => 'qris',
+            'snap_token' => 'snap-plg-123',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertDontSee($rCash->kode)
+            ->assertDontSee($rPelanggan->kode);
+
+        $this->actingAs($admin)
+            ->get(route('riwayat', ['tab' => 'belum-bayar']))
+            ->assertOk()
+            ->assertSee($rCash->kode)
+            ->assertSee($rPelanggan->kode)
+            ->assertSee(route('riwayat.pembayaran', $rCash), false)
+            ->assertSee(route('riwayat.pembayaran', $rPelanggan), false)
+            ->assertSee('Bayar QRIS')
+            ->assertSee('Validasi Cash');
+
+        // Admin bisa membuka halaman pembayaran milik pelanggan dan melihat tombol Tandai Lunas (Cash / Tunai)
+        $this->actingAs($admin)
+            ->get(route('riwayat.pembayaran', $rPelanggan))
+            ->assertOk()
+            ->assertSee('RSV-PLG-UNPD')
+            ->assertSee('Tandai Lunas (Cash / Tunai)');
+    }
+
+    public function test_admin_bisa_tambah_dan_edit_deskripsi_produk_dan_layanan(): void
+    {
+        $admin = $this->buatUser('admin', 'admin-desc@test.local');
+
+        // 1. Tambah produk dengan deskripsi
+        $this->actingAs($admin)
+            ->post(route('admin.produk.simpan'), [
+                'kategori' => 'oli',
+                'merek' => 'Motul',
+                'nama' => 'Scooter Power LE',
+                'spesifikasi' => '5W-40 0.8L',
+                'deskripsi' => 'Oli full synthetic khusus skutik harian dan touring.',
+                'harga' => 115000,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        $produk = \App\Models\Product::where('nama', 'Scooter Power LE')->firstOrFail();
+        $this->assertSame('Oli full synthetic khusus skutik harian dan touring.', $produk->deskripsi);
+
+        // Edit deskripsi produk
+        $this->actingAs($admin)
+            ->get(route('admin.produk.edit', $produk))
+            ->assertOk()
+            ->assertSee('Deskripsi produk')
+            ->assertSee('Oli full synthetic khusus skutik harian dan touring.');
+
+        $this->actingAs($admin)
+            ->put(route('admin.produk.update.full', $produk), [
+                'kategori' => 'oli',
+                'merek' => 'Motul',
+                'nama' => 'Scooter Power LE',
+                'spesifikasi' => '5W-40 0.8L',
+                'deskripsi' => 'Formula terbaru melindungi mesin skutik di suhu tinggi.',
+                'harga' => 120000,
+            ])
+            ->assertRedirect(route('admin.produk'))
+            ->assertSessionHas('ok');
+
+        $this->assertSame('Formula terbaru melindungi mesin skutik di suhu tinggi.', $produk->fresh()->deskripsi);
+
+        // Tampil di halaman katalog produk publik
+        $this->get(route('produk'))
+            ->assertOk()
+            ->assertSee('Formula terbaru melindungi mesin skutik di suhu tinggi.');
+
+        // 2. Tambah layanan dengan deskripsi
+        $this->actingAs($admin)
+            ->post(route('admin.layanan.simpan'), [
+                'nama' => 'Servis Injeksi Lengkap',
+                'kategori' => 'spesial',
+                'harga' => 195000,
+                'deskripsi' => 'Pembersihan throttle body, injector cleaner, dan reset ECU.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        $layanan = Service::where('nama', 'Servis Injeksi Lengkap')->firstOrFail();
+        $this->assertSame('Pembersihan throttle body, injector cleaner, dan reset ECU.', $layanan->deskripsi);
+
+        // Edit deskripsi layanan
+        $this->actingAs($admin)
+            ->get(route('admin.layanan.edit', $layanan))
+            ->assertOk()
+            ->assertSee('Deskripsi layanan')
+            ->assertSee('Pembersihan throttle body, injector cleaner, dan reset ECU.');
+
+        $this->actingAs($admin)
+            ->put(route('admin.layanan.update', $layanan), [
+                'nama' => 'Servis Injeksi Lengkap',
+                'kategori' => 'spesial',
+                'harga' => 210000,
+                'deskripsi' => 'Pembersihan menyeluruh sistem injeksi beserta cek tekanan fuel pump.',
+            ])
+            ->assertRedirect(route('admin.layanan'))
+            ->assertSessionHas('ok');
+
+        $this->assertSame('Pembersihan menyeluruh sistem injeksi beserta cek tekanan fuel pump.', $layanan->fresh()->deskripsi);
+
+        // Tampil di halaman layanan publik
+        $this->get(route('layanan'))
+            ->assertOk()
+            ->assertSee('Pembersihan menyeluruh sistem injeksi beserta cek tekanan fuel pump.');
+    }
+
+    public function test_hak_akses_admin_utama_admin_reservasi_dan_owner(): void
+    {
+        $adminUtama = $this->buatUser(User::ROLE_ADMIN, 'utama@test.local');
+        $adminReservasi = $this->buatUser(User::ROLE_ADMIN_RESERVASI, 'admres@test.local');
+        $owner = $this->buatUser(User::ROLE_OWNER, 'owner@test.local');
+        $pelanggan = $this->buatUser(User::ROLE_PELANGGAN, 'plg@test.local');
+
+        $service = Service::create(['nama' => 'Ganti Oli', 'kategori' => 'umum', 'harga' => 85000, 'is_active' => true]);
+        $product = \App\Models\Product::create([
+            'kategori' => 'oli',
+            'merek' => 'Motul',
+            'nama' => 'Matic 10W-30',
+            'harga' => 95000,
+            'is_active' => true,
+        ]);
+
+        $rUnpaid = $this->buatReservasi($pelanggan, $service, [
+            'kode' => 'RSV-ROLE-01',
+            'status' => 'menunggu',
+            'payment_status' => 'unpaid',
+            'total_amount' => 85000,
+        ]);
+        $rPaid = $this->buatReservasi($pelanggan, $service, [
+            'kode' => 'RSV-ROLE-02',
+            'status' => 'dikonfirmasi',
+            'payment_status' => 'paid',
+            'payment_method' => 'cash',
+            'total_amount' => 85000,
+            'paid_at' => now(),
+        ]);
+
+        // --- 1. Admin Utama: akses keseluruhan (termasuk produk & layanan) ---
+        $this->actingAs($adminUtama)->get(route('admin.produk'))->assertOk()->assertSee('Tambah produk');
+        $this->actingAs($adminUtama)->get(route('admin.layanan'))->assertOk()->assertSee('Tambah layanan');
+        $this->actingAs($adminUtama)->get(route('admin.produk.edit', $product))->assertOk();
+
+        // --- 2. Admin Reservasi: bisa reservasi (Cash/QRIS) & edit di Panel Admin, TIDAK bisa kelola produk/layanan ---
+        $this->actingAs($adminReservasi)
+            ->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee('Admin Reservasi')
+            ->assertSee($rPaid->kode)
+            ->assertDontSee(route('admin.produk'), false);
+
+        $this->actingAs($adminReservasi)
+            ->get(route('reservasi.create'))
+            ->assertOk()
+            ->assertSee('data-metode="cash"', false);
+
+        $this->actingAs($adminReservasi)
+            ->patch(route('admin.reservasi.cash', $rUnpaid))
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+        $this->assertSame('paid', $rUnpaid->fresh()->payment_status);
+
+        $this->actingAs($adminReservasi)
+            ->patch(route('admin.reservasi.status', $rPaid), ['status' => 'dikerjakan'])
+            ->assertRedirect();
+        $this->assertSame('dikerjakan', $rPaid->fresh()->status);
+
+        // Admin Reservasi ditolak (403) pada semua rute produk & layanan admin
+        $this->actingAs($adminReservasi)->get(route('admin.produk'))->assertForbidden();
+        $this->actingAs($adminReservasi)->post(route('admin.produk.simpan'), [
+            'kategori' => 'oli', 'merek' => 'Shell', 'nama' => 'AX7', 'harga' => 75000,
+        ])->assertForbidden();
+        $this->actingAs($adminReservasi)->get(route('admin.produk.edit', $product))->assertForbidden();
+        $this->actingAs($adminReservasi)->put(route('admin.produk.update.full', $product), [
+            'kategori' => 'oli', 'merek' => 'Motul', 'nama' => 'Edited', 'harga' => 99000,
+        ])->assertForbidden();
+        $this->actingAs($adminReservasi)->get(route('admin.layanan'))->assertForbidden();
+
+        // --- 3. Owner: HANYA LIHAT semua halaman admin, ditolak (403) untuk semua aksi ubah/tambah/hapus/reservasi ---
+        $this->actingAs($owner)
+            ->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee('Monitoring Owner')
+            ->assertSee('Mode Owner (Hanya Lihat)')
+            ->assertSee($rPaid->kode)
+            ->assertDontSee('name="status"', false);
+
+        $this->actingAs($owner)
+            ->get(route('admin.produk'))
+            ->assertOk()
+            ->assertSee('Mode Owner · Hanya Lihat')
+            ->assertSee('Matic 10W-30')
+            ->assertDontSee('Tambah produk');
+
+        $this->actingAs($owner)
+            ->get(route('admin.layanan'))
+            ->assertOk()
+            ->assertSee('Mode Owner · Hanya Lihat')
+            ->assertSee('Ganti Oli')
+            ->assertDontSee('Tambah layanan');
+
+        $this->actingAs($owner)
+            ->get(route('admin.ulasan'))
+            ->assertOk()
+            ->assertSee('Mode Owner · Hanya Lihat')
+            ->assertDontSee('Balas komentar');
+
+        $this->actingAs($owner)
+            ->get(route('riwayat', ['tab' => 'belum-bayar']))
+            ->assertOk()
+            ->assertDontSee('Validasi Cash');
+
+        $this->actingAs($owner)->get(route('riwayat.nota', $rPaid))->assertOk();
+
+        // Semua aksi tulis & buat reservasi oleh Owner -> 403
+        $this->actingAs($owner)->get(route('reservasi.create'))->assertForbidden();
+        $this->actingAs($owner)->post(route('reservasi.store'), [])->assertForbidden();
+        $this->actingAs($owner)->patch(route('admin.reservasi.status', $rPaid), ['status' => 'selesai'])->assertForbidden();
+        $this->actingAs($owner)->patch(route('admin.reservasi.cash', $rPaid))->assertForbidden();
+        $this->actingAs($owner)->delete(route('admin.reservasi.hapus', $rPaid))->assertForbidden();
+        $this->actingAs($owner)->post(route('admin.produk.simpan'), [
+            'kategori' => 'oli', 'merek' => 'X', 'nama' => 'Y', 'harga' => 10000,
+        ])->assertForbidden();
+        $this->actingAs($owner)->post(route('admin.layanan.simpan'), [
+            'nama' => 'X', 'kategori' => 'umum', 'harga' => 10000,
+        ])->assertForbidden();
     }
 }

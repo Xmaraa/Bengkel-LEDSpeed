@@ -10,6 +10,7 @@
   <div class="pr-info">
     <h3>{{ $p->merek }} {{ $p->nama }}</h3>
     @if($p->spesifikasi)<p class="pr-spec">{{ $p->spesifikasi }}</p>@endif
+    @if($p->deskripsi)<p class="pr-desc">{{ $p->deskripsi }}</p>@endif
     <p class="pr-price">Rp{{ number_format($p->harga, 0, ',', '.') }}</p>
   </div>
 </article>

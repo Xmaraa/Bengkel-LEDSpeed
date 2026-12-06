@@ -45,12 +45,12 @@ class GoogleController extends Controller
         Auth::login($user, true);
         $request->session()->regenerate();
 
-        if (! $user->isAdmin() && ! $user->phone) {
+        if (! $user->canAccessAdminPanel() && ! $user->phone) {
             return redirect()->route('phone.show');
         }
 
         return redirect()->intended(
-            $user->isAdmin() ? route('admin.reservasi') : route('reservasi.create')
+            $user->canAccessAdminPanel() ? route('admin.reservasi') : route('reservasi.create')
         );
     }
 }

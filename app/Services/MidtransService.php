@@ -17,7 +17,7 @@ class MidtransService
         Config::$is3ds = true;
     }
 
-    public function createQrisSnapToken(string $orderId, int $amount, User $user): string
+    public function createQrisSnapToken(string $orderId, int $amount, User $user, ?string $finishUrl = null): string
     {
         $this->configure();
 
@@ -33,7 +33,7 @@ class MidtransService
             ],
             'enabled_payments' => ['other_qris'],
             'callbacks' => [
-                'finish' => route('riwayat'),
+                'finish' => $finishUrl ?: route('riwayat'),
             ],
         ];
 

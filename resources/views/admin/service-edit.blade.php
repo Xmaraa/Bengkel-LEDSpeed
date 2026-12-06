@@ -15,6 +15,10 @@
       </select>
     </div>
     <div><label for="harga">Harga (Rp)</label><input id="harga" name="harga" type="number" min="0" step="1000" value="{{ old('harga', $service->harga) }}" required></div>
+    <div style="flex:1 1 100%">
+      <label for="deskripsi">Deskripsi layanan (opsional)</label>
+      <textarea id="deskripsi" name="deskripsi" rows="3" maxlength="1000" placeholder="Jelaskan cakupan pengerjaan, manfaat, atau detail layanan...">{{ old('deskripsi', $service->deskripsi) }}</textarea>
+    </div>
     <button class="btn sm" style="padding:.65rem 1rem" type="submit">Simpan</button>
     <a class="btn sm ghost link" style="padding:.65rem 1rem" href="{{ route('admin.layanan') }}">Batal</a>
   </form>

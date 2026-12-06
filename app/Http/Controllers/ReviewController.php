@@ -48,7 +48,7 @@ class ReviewController extends Controller
         $services = Service::where('is_active', true)->orderBy('nama')->get(['id', 'nama']);
 
         $selesaiReservations = collect();
-        if ($request->user() && ! $request->user()->isAdmin()) {
+        if ($request->user() && ! $request->user()->canAccessAdminPanel()) {
             $selesaiReservations = Reservation::with(['service', 'vehicle', 'review'])
                 ->where('user_id', $request->user()->id)
                 ->where('status', 'selesai')

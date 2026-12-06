@@ -10,7 +10,7 @@
   <div class="akun-badge-card">
     <span class="rv-avatar" aria-hidden="true">{{ strtoupper(mb_substr($user->name, 0, 1)) }}</span>
     <div>
-      <b>{{ $user->name }}</b>
+      <b>{{ $user->name }} <span class="m-badge {{ $user->isOwner() ? 'm-qris' : 'm-cash' }}" style="font-size:.72rem;vertical-align:middle">{{ $user->roleLabel() }}</span></b>
       <small>{{ $user->username ? '@'.$user->username.' · ' : '' }}{{ $user->email }}</small>
     </div>
   </div>

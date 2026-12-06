@@ -1,8 +1,184 @@
 @extends('layouts.app')
 @section('title', 'Riwayat')
 @section('content')
+@if($isAdminRiwayat ?? false)
+  @php
+    $canManage = auth()->user()->canManageReservations();
+    $isOwner = auth()->user()->isOwner();
+  @endphp
+  <div class="adm-sec-head" style="margin-top:0">
+    <div>
+      <h2>{{ $activeTab === 'belum-bayar' ? 'Riwayat belum dibayar / belum divalidasi' : 'Riwayat reservasi selesai' }}</h2>
+      <p class="note" style="margin:.25rem 0 0">
+        @if($activeTab === 'belum-bayar')
+          Daftar bukti reservasi yang belum lunas (Cash maupun QRIS).{{ $canManage ? ' Gunakan tombol Validasi Cash jika pelanggan sudah membayar tunai di kasir namun lupa divalidasi.' : ' (Mode Owner: hanya lihat).' }}
+        @else
+          Semua reservasi berstatus <b>Selesai</b> dan sudah <b>Lunas</b> dipindahkan dari Panel Admin ke sini.
+        @endif
+      </p>
+    </div>
+    <a class="btn sm ghost link" href="{{ route('admin.reservasi') }}">&larr; {{ $isOwner ? 'Kembali ke Panel Owner' : 'Kembali ke Panel Admin' }}</a>
+  </div>
+
+  {{-- Tab utama Riwayat Admin: Selesai (Lunas) vs Belum Dibayar --}}
+  <div class="adm-filters">
+    <div class="adm-filter" role="tablist" aria-label="Kategori riwayat admin">
+      <span class="adm-filter-lbl">Kategori riwayat:</span>
+      <div class="chips">
+        <a href="{{ route('riwayat', array_filter(['tab' => 'selesai', 'metode' => $methodFilter])) }}" @if($activeTab === 'selesai') aria-current="true" @endif>
+          Selesai &amp; Lunas ({{ $hitungTab['selesai'] }})
+        </a>
+        <a href="{{ route('riwayat', array_filter(['tab' => 'belum-bayar', 'metode' => $methodFilter])) }}" @if($activeTab === 'belum-bayar') aria-current="true" @endif>
+          Belum Dibayar ({{ $hitungTab['belum_bayar'] }})
+        </a>
+      </div>
+    </div>
+
+    <div class="adm-filter" role="group" aria-label="Filter metode pembayaran riwayat">
+      <span class="adm-filter-lbl">Filter metode:</span>
+      <div class="chips">
+        <a href="{{ route('riwayat', ['tab' => $activeTab]) }}" @if(!$methodFilter) aria-current="true" @endif>
+          Semua ({{ $hitungMetode['all'] }})
+        </a>
+        <a href="{{ route('riwayat', ['tab' => $activeTab, 'metode' => 'cash']) }}" @if($methodFilter === 'cash') aria-current="true" @endif>
+          Cash / Tunai ({{ $hitungMetode['cash'] }})
+        </a>
+        <a href="{{ route('riwayat', ['tab' => $activeTab, 'metode' => 'qris']) }}" @if($methodFilter === 'qris') aria-current="true" @endif>
+          QRIS ({{ $hitungMetode['qris'] }})
+        </a>
+      </div>
+    </div>
+  </div>
+
+  @if($activeTab === 'belum-bayar')
+    <div class="rsv-warn" role="note" style="margin:.4rem 0 1rem">
+      <b>Arsip Bukti Belum Dibayar:</b> Transaksi yang belum dibayar (baik Cash maupun QRIS) tidak ditampilkan di Panel Admin maupun di Riwayat Selesai, namun tetap disimpan di sini agar jika kasir lupa memvalidasi pembayaran Cash, bukti reservasi tetap tersedia dan bisa langsung divalidasi.
+    </div>
+
+    <div class="card scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Kode</th>
+            <th>Pelanggan</th>
+            <th>Kendaraan</th>
+            <th>Layanan</th>
+            <th>Jadwal</th>
+            <th>Metode</th>
+            <th>Pembayaran</th>
+            <th>Status</th>
+            @if($canManage)<th></th>@endif
+          </tr>
+        </thead>
+        <tbody>
+          @forelse($riwayatBelumBayar as $r)
+            @php
+              $bisaValidasiCash = $canManage && ! in_array($r->status, ['ditolak', 'dibatalkan'], true);
+              $bisaBayarQris = $canManage && in_array($r->status, ['menunggu', 'dikonfirmasi'], true);
+            @endphp
+            <tr>
+              <td>{{ $r->kode }}</td>
+              <td>{{ $r->user->name }}<br><small>{{ $r->user->phone }}</small></td>
+              <td>{{ ucfirst($r->vehicle->jenis) }}<br><small>{{ $r->vehicle->plat_nomor }}</small></td>
+              <td>{{ $r->service->nama }}<br><small>Rp{{ number_format($r->nominalBayar(), 0, ',', '.') }}</small></td>
+              <td>{{ $r->tanggal->format('Y-m-d') }}<br><small>{{ $r->jam }} WIB</small></td>
+              <td>
+                <span class="m-badge {{ $r->payment_method === 'cash' ? 'm-cash' : 'm-qris' }}">
+                  {{ $r->payment_method === 'cash' ? 'Cash / Tunai' : 'QRIS' }}
+                </span>
+              </td>
+              <td>
+                <span class="badge p-{{ $r->payment_status }}">{{ $r->paymentLabel() }}</span>
+                @if($bisaValidasiCash)
+                  <div style="display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem;align-items:center">
+                    <form method="POST" action="{{ route('admin.reservasi.cash', $r) }}" onsubmit="return confirm('Validasi pembayaran Cash untuk {{ $r->kode }} sebagai LUNAS?')">
+                      @csrf @method('PATCH')
+                      <button class="btn sm" type="submit">Validasi Cash</button>
+                    </form>
+                    @if($bisaBayarQris)
+                      <a class="btn sm ghost link" href="{{ route('riwayat.pembayaran', $r) }}">Bayar QRIS</a>
+                    @endif
+                  </div>
+                @endif
+              </td>
+              <td><span class="badge s-{{ ucfirst($r->status) }}">{{ ucfirst($r->status) }}</span></td>
+              @if($canManage)
+                <td>
+                  <form method="POST" action="{{ route('admin.reservasi.hapus', $r) }}" onsubmit="return confirm('Hapus permanen data reservasi {{ $r->kode }}?')">
+                    @csrf @method('DELETE')
+                    <button class="btn sm danger" type="submit">Hapus</button>
+                  </form>
+                </td>
+              @endif
+            </tr>
+          @empty
+            <tr><td colspan="{{ $canManage ? 9 : 8 }}"><div class="empty">Tidak ada reservasi yang belum dibayar{{ $methodFilter ? ' dengan metode '.($methodFilter === 'cash' ? 'Cash / Tunai' : 'QRIS') : '' }}.</div></td></tr>
+          @endforelse
+        </tbody>
+      </table>
+    </div>
+  @else
+    <div class="card scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Kode</th>
+            <th>Pelanggan</th>
+            <th>Kendaraan</th>
+            <th>Layanan</th>
+            <th>Jadwal</th>
+            <th>Metode</th>
+            <th>Pembayaran</th>
+            <th>Status</th>
+            @if($canManage)<th></th>@endif
+          </tr>
+        </thead>
+        <tbody>
+          @forelse($riwayatSelesai as $r)
+            <tr>
+              <td>{{ $r->kode }}</td>
+              <td>{{ $r->user->name }}<br><small>{{ $r->user->phone }}</small></td>
+              <td>{{ ucfirst($r->vehicle->jenis) }}<br><small>{{ $r->vehicle->plat_nomor }}</small></td>
+              <td>{{ $r->service->nama }}<br><small>Rp{{ number_format($r->nominalBayar(), 0, ',', '.') }}</small></td>
+              <td>{{ $r->tanggal->format('Y-m-d') }}<br><small>{{ $r->jam }} WIB</small></td>
+              <td>
+                <span class="m-badge {{ $r->payment_method === 'cash' ? 'm-cash' : 'm-qris' }}">
+                  {{ $r->payment_method === 'cash' ? 'Cash / Tunai' : 'QRIS' }}
+                </span>
+              </td>
+              <td>
+                <span class="badge p-{{ $r->payment_status }}">{{ $r->paymentLabel() }}</span>
+                <div style="margin-top:.25rem">
+                  <a class="nota-link" href="{{ route('riwayat.nota', $r) }}">Lihat nota</a>
+                </div>
+              </td>
+              <td><span class="badge s-Selesai">Selesai</span></td>
+              @if($canManage)
+                <td>
+                  <form method="POST" action="{{ route('admin.reservasi.hapus', $r) }}" onsubmit="return confirm('Hapus riwayat reservasi ini?')">
+                    @csrf @method('DELETE')
+                    <button class="btn sm danger" type="submit">Hapus</button>
+                  </form>
+                </td>
+              @endif
+            </tr>
+          @empty
+            <tr><td colspan="{{ $canManage ? 9 : 8 }}"><div class="empty">Belum ada reservasi selesai yang lunas{{ $methodFilter ? ' dengan metode '.($methodFilter === 'cash' ? 'Cash / Tunai' : 'QRIS') : '' }}.</div></td></tr>
+          @endforelse
+        </tbody>
+      </table>
+    </div>
+  @endif
+
+  @if($reservations->isNotEmpty())
+    <h3 style="margin-top:2rem">Reservasi aktif saya (Lunas)</h3>
+    <div class="list" style="margin-top:.8rem">
+  @endif
+@else
 <h2>Riwayat reservasi</h2>
 <div class="list" style="margin-top:1rem">
+@endif
+@if(!($isAdminRiwayat ?? false) || $reservations->isNotEmpty())
   @forelse($reservations as $r)
     <article class="card rsv">
       <div><h3>{{ $r->service->nama }}</h3></div>
@@ -20,7 +196,13 @@
         @if($r->payment_status === 'paid')
           <a class="btn sm ghost link" href="{{ route('riwayat.nota', $r) }}">Lihat / Cetak Nota</a>
         @elseif($r->payment_status === 'unpaid' && in_array($r->status, ['menunggu', 'dikonfirmasi']))
-          @if($r->snap_token)
+          @if($r->payment_method === 'cash')
+            <a class="btn sm ghost link" href="{{ route('riwayat.pembayaran', $r) }}">Detail Pembayaran</a>
+            <form method="POST" action="{{ route('riwayat.bayar', $r) }}">
+              @csrf
+              <button class="btn sm" type="submit">Bayar QRIS</button>
+            </form>
+          @elseif($r->snap_token)
             <a class="btn sm link" href="{{ route('riwayat.pembayaran', $r) }}">Bayar QRIS</a>
             <form method="POST" action="{{ route('riwayat.cek', $r) }}">
               @csrf
@@ -98,4 +280,5 @@
     <div class="empty">Belum ada reservasi. Buat yang pertama di menu Reservasi.</div>
   @endforelse
 </div>
+@endif
 @endsection

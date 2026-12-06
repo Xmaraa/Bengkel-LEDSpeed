@@ -2,9 +2,11 @@
 @section('title', 'Reservasi')
 @section('content')
 @php
+  $isAdmin = auth()->user()?->isAdmin();
   $selectedServiceId = old('service_id', request('service'));
   $selectedService = $services->firstWhere('id', (int) $selectedServiceId);
   $selectedKategori = $selectedService?->kategori === 'spesial' ? 'spesial' : 'umum';
+  $selectedMethod = ($isAdmin && old('payment_method', 'qris') === 'cash') ? 'cash' : 'qris';
   $servicesJson = $services->map(fn ($s) => [
       'id' => $s->id,
       'kategori' => $s->kategori === 'spesial' ? 'spesial' : 'umum',
@@ -26,7 +28,7 @@
       <b>Perhatian sebelum reservasi:</b>
       <ul>
         <li>Ubah tanggal atau sesi hanya dapat dilakukan saat status masih <b>Menunggu</b>, maksimal <b>{{ \App\Models\Reservation::MAX_UBAH_JADWAL }} kali</b> ganti sesi.</li>
-        <li>Pembayaran bisa melalui <b>QRIS</b> di halaman Riwayat atau <b>Cash / Tunai</b> langsung di bengkel.</li>
+        <li>Pembayaran online melalui <b>QRIS</b>. Jika ingin membayar <b>Cash / Tunai</b>, hanya bisa dilakukan melalui <b>admin / langsung di bengkel</b>.</li>
       </ul>
     </div>
   </div>
@@ -70,6 +72,30 @@
     <label id="lbl-slot">Jam</label>
     <div class="slots" id="slots" role="group" aria-labelledby="lbl-slot" data-url="{{ route('reservasi.slots') }}" data-jam="{{ old('jam') }}"></div>
     <input type="hidden" name="jam" id="jam" value="{{ old('jam') }}">
+    @if($isAdmin)
+      <label id="lbl-metode">Metode pembayaran</label>
+      <div class="kat-pick" id="metodePick" role="group" aria-labelledby="lbl-metode">
+        <button type="button" class="slot" data-metode="qris" aria-pressed="{{ $selectedMethod === 'qris' ? 'true' : 'false' }}">
+          <b>QRIS</b>
+          <small>OVO, DANA, GoPay, M-Banking</small>
+        </button>
+        <button type="button" class="slot" data-metode="cash" aria-pressed="{{ $selectedMethod === 'cash' ? 'true' : 'false' }}">
+          <b>Cash / Tunai</b>
+          <small>Bayar langsung di bengkel</small>
+        </button>
+      </div>
+      <input type="hidden" name="payment_method" id="payment_method" value="{{ $selectedMethod }}">
+    @else
+      <label>Metode pembayaran</label>
+      <div class="rsv-warn" role="note" style="margin:.25rem 0 0;padding:.7rem .85rem">
+        <b>QRIS (OVO, DANA, GoPay, ShopeePay, M-Banking)</b>
+        <p style="margin:.25rem 0 0;color:var(--muted);font-size:.86rem">
+          Jika ingin membayar <b>Cash / Tunai</b>, pembayaran hanya bisa dilakukan melalui <b>admin / langsung di bengkel</b>.
+        </p>
+      </div>
+      <input type="hidden" name="payment_method" id="payment_method" value="qris">
+    @endif
+
     <label for="keluhan">Keluhan (opsional)</label>
     <textarea id="keluhan" name="keluhan" maxlength="500" placeholder="Contoh: mesin kasar saat dingin">{{ old('keluhan') }}</textarea>
     <p class="err" id="formErr" role="alert">@if($errors->any()){{ $errors->first() }}@endif</p>
@@ -124,7 +150,7 @@
       </div>
       <div>
         <dt>Pembayaran</dt>
-        <dd>QRIS (OVO, DANA, GoPay, ShopeePay, M-Banking)</dd>
+        <dd id="cfMetode">QRIS (OVO, DANA, GoPay, ShopeePay, M-Banking)</dd>
       </div>
       <div class="is-total">
         <dt>Total Pembayaran</dt>
@@ -178,6 +204,16 @@
       const kat = btn.dataset.kat;
       pick.querySelectorAll('[data-kat]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
       renderOptions(kat, '');
+    });
+
+    const metodePick = document.getElementById('metodePick');
+    const metodeInput = document.getElementById('payment_method');
+    metodePick?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-metode]');
+      if (!btn) return;
+      const m = btn.dataset.metode === 'cash' ? 'cash' : 'qris';
+      metodePick.querySelectorAll('[data-metode]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+      if (metodeInput) metodeInput.value = m;
     });
 
     const form = document.getElementById('form');
@@ -255,6 +291,12 @@
         document.getElementById('cfKategori').textContent = svc.kategori === 'spesial' ? 'Layanan Khusus' : 'Layanan Umum';
         document.getElementById('cfLayanan').textContent = svc.nama;
         document.getElementById('cfJadwal').textContent = formatTanggal(tanggal) + ', pukul ' + jam + ' WIB';
+        const cfMetode = document.getElementById('cfMetode');
+        if (cfMetode) {
+          cfMetode.textContent = (metodeInput?.value === 'cash')
+            ? 'Cash / Tunai (Bayar di Bengkel)'
+            : 'QRIS (OVO, DANA, GoPay, ShopeePay, M-Banking)';
+        }
         document.getElementById('cfTotal').textContent = formatRupiah(svc.harga);
 
         const keluhanRow = document.getElementById('cfKeluhanRow');

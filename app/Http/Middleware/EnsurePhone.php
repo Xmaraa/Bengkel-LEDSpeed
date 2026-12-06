@@ -11,7 +11,7 @@ class EnsurePhone
     {
         $user = $request->user();
 
-        if ($user && ! $user->isAdmin() && ! $user->phone) {
+        if ($user && ! $user->canAccessAdminPanel() && ! $user->phone) {
             return redirect()->route('phone.show');
         }
 

@@ -1,9 +1,13 @@
 @extends('layouts.app')
 @section('title', 'Ulasan')
 @section('content')
+@php $canManage = auth()->user()->canManageReviews(); @endphp
 <div class="sec-head" style="margin-bottom:0">
   <h2>Ulasan pelanggan</h2>
-  <a class="btn sm ghost link" href="{{ route('ulasan') }}">Lihat halaman publik Ulasan</a>
+  <div style="display:flex;gap:.5rem;align-items:center">
+    @unless($canManage)<span class="m-badge m-qris">Mode Owner · Hanya Lihat</span>@endunless
+    <a class="btn sm ghost link" href="{{ route('ulasan') }}">Lihat halaman publik Ulasan</a>
+  </div>
 </div>
 
 <div class="stats">
@@ -23,7 +27,7 @@
         <th>Rating &amp; Ulasan</th>
         <th>Balasan Admin</th>
         <th>Status</th>
-        <th></th>
+        @if($canManage)<th></th>@endif
       </tr>
     </thead>
     <tbody>
@@ -47,34 +51,40 @@
                 <p>{{ $v->balasan_admin }}</p>
                 @if($v->balasan_at)<small style="color:var(--muted)">{{ $v->balasan_at->translatedFormat('j M Y, H:i') }} WIB</small>@endif
               </div>
+            @elseif(! $canManage)
+              <small style="color:var(--muted)">Belum dibalas</small>
             @endif
-            <details class="adm-reply-det">
-              <summary class="btn sm ghost">{{ $v->balasan_admin ? 'Ubah balasan' : 'Balas komentar' }}</summary>
-              <form class="adm-reply-form" method="POST" action="{{ route('admin.ulasan.balas', $v) }}">
-                @csrf @method('PATCH')
-                <textarea name="balasan_admin" maxlength="1000" placeholder="Tulis balasan resmi dari bengkel...">{{ $v->balasan_admin }}</textarea>
-                <div class="adm-reply-acts">
-                  <button class="btn sm" type="submit">Kirim balasan</button>
-                </div>
-              </form>
-            </details>
+            @if($canManage)
+              <details class="adm-reply-det">
+                <summary class="btn sm ghost">{{ $v->balasan_admin ? 'Ubah balasan' : 'Balas komentar' }}</summary>
+                <form class="adm-reply-form" method="POST" action="{{ route('admin.ulasan.balas', $v) }}">
+                  @csrf @method('PATCH')
+                  <textarea name="balasan_admin" maxlength="1000" placeholder="Tulis balasan resmi dari bengkel...">{{ $v->balasan_admin }}</textarea>
+                  <div class="adm-reply-acts">
+                    <button class="btn sm" type="submit">Kirim balasan</button>
+                  </div>
+                </form>
+              </details>
+            @endif
           </td>
           <td>
             <span class="badge {{ $v->is_visible ? 's-Selesai' : 's-Dibatalkan' }}">{{ $v->is_visible ? 'Tampil' : 'Disembunyikan' }}</span>
           </td>
-          <td class="rv-ops">
-            <form method="POST" action="{{ route('admin.ulasan.toggle', $v) }}">
-              @csrf @method('PATCH')
-              <button class="btn sm ghost" type="submit">{{ $v->is_visible ? 'Sembunyikan' : 'Tampilkan' }}</button>
-            </form>
-            <form method="POST" action="{{ route('admin.ulasan.hapus', $v) }}" onsubmit="return confirm('Hapus ulasan ini?')">
-              @csrf @method('DELETE')
-              <button class="btn sm danger" type="submit">Hapus</button>
-            </form>
-          </td>
+          @if($canManage)
+            <td class="rv-ops">
+              <form method="POST" action="{{ route('admin.ulasan.toggle', $v) }}">
+                @csrf @method('PATCH')
+                <button class="btn sm ghost" type="submit">{{ $v->is_visible ? 'Sembunyikan' : 'Tampilkan' }}</button>
+              </form>
+              <form method="POST" action="{{ route('admin.ulasan.hapus', $v) }}" onsubmit="return confirm('Hapus ulasan ini?')">
+                @csrf @method('DELETE')
+                <button class="btn sm danger" type="submit">Hapus</button>
+              </form>
+            </td>
+          @endif
         </tr>
       @empty
-        <tr><td colspan="7"><div class="empty">Belum ada ulasan.</div></td></tr>
+        <tr><td colspan="{{ $canManage ? 7 : 6 }}"><div class="empty">Belum ada ulasan.</div></td></tr>
       @endforelse
     </tbody>
   </table>

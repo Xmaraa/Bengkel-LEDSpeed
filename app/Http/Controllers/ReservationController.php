@@ -59,7 +59,7 @@ class ReservationController extends Controller
         return response()->json(['closed' => false, 'slots' => $slots]);
     }
 
-    /** Simpan reservasi ke database, lalu buat pembayaran QRIS. */
+    /** Simpan reservasi ke database, lalu arahkan ke halaman pembayaran (QRIS atau Cash). */
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -69,13 +69,19 @@ class ReservationController extends Controller
             'tanggal' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'jam' => ['required', Rule::in(Reservation::JAM)],
             'keluhan' => ['nullable', 'string', 'max:500'],
+            'payment_method' => ['nullable', Rule::in(['qris', 'cash'])],
         ], [
             'plat.required' => 'Isi plat nomor kendaraan.',
             'tanggal.required' => 'Pilih tanggal servis.',
             'tanggal.after_or_equal' => 'Tanggal tidak boleh sebelum hari ini.',
             'jam.required' => 'Pilih jam yang masih tersedia.',
             'jam.in' => 'Jam tidak valid.',
+            'payment_method.in' => 'Metode pembayaran tidak valid.',
         ]);
+
+        $metodeBayar = ($request->user()->isAdmin() && ($data['payment_method'] ?? 'qris') === 'cash')
+            ? 'cash'
+            : 'qris';
 
         $tgl = Carbon::createFromFormat('Y-m-d', $data['tanggal'])->startOfDay();
 
@@ -94,7 +100,7 @@ class ReservationController extends Controller
         $user = $request->user();
 
         // Transaksi + lock supaya kuota tidak terlampaui saat dua orang memesan bersamaan.
-        $reservation = DB::transaction(function () use ($data, $service, $user) {
+        $reservation = DB::transaction(function () use ($data, $service, $user, $metodeBayar) {
             $terpakai = Reservation::whereDate('tanggal', $data['tanggal'])
                 ->where('jam', $data['jam'])
                 ->aktif()
@@ -120,11 +126,19 @@ class ReservationController extends Controller
                 'keluhan' => $data['keluhan'] ?? null,
                 'status' => 'menunggu',
                 'harga_saat_booking' => $service->harga,
+                'total_amount' => $service->harga,
+                'payment_status' => 'unpaid',
+                'payment_method' => $metodeBayar,
             ]);
         });
 
         if (! $reservation) {
             return back()->withErrors(['jam' => 'Slot baru saja penuh. Pilih jam lain.'])->withInput();
+        }
+
+        if ($metodeBayar === 'cash') {
+            return redirect()->route('riwayat.pembayaran', $reservation)
+                ->with('ok', "Reservasi {$reservation->kode} berhasil dibuat dengan metode Cash / Tunai. Silakan bayar langsung di bengkel saat kedatangan.");
         }
 
         // Buat Snap Token QRIS, lalu arahkan ke halaman nota pembayaran QRIS.
@@ -137,14 +151,18 @@ class ReservationController extends Controller
             ->with('error', "Reservasi {$reservation->kode} tersimpan, tetapi pembayaran QRIS belum bisa dibuat. Klik \"Buat Kode QRIS\" untuk mencoba lagi.");
     }
 
-    /** Riwayat milik pelanggan yang sedang login. */
+    /** Riwayat milik pelanggan, atau riwayat semua reservasi selesai untuk admin. */
     public function index(Request $request)
     {
+        $user = $request->user();
+
         // Jika kembali dari redirect Midtrans (?order_id=...), langsung sinkronkan status pembayaran.
-        if ($request->filled('order_id')) {
-            $target = Reservation::where('user_id', $request->user()->id)
-                ->where('midtrans_order_id', (string) $request->query('order_id'))
-                ->first();
+        if ($request->filled('order_id') && ! $user->isOwner()) {
+            $targetQuery = Reservation::where('midtrans_order_id', (string) $request->query('order_id'));
+            if (! $user->isAdmin()) {
+                $targetQuery->where('user_id', $user->id);
+            }
+            $target = $targetQuery->first();
 
             if ($target && $target->payment_status === 'unpaid') {
                 try {
@@ -156,13 +174,86 @@ class ReservationController extends Controller
             }
         }
 
-        $reservations = Reservation::with(['service', 'vehicle', 'review'])
-            ->where('user_id', $request->user()->id)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('jam')
-            ->get();
+        $isAdminRiwayat = $user->canAccessAdminPanel();
+        $activeTab = 'selesai';
+        $methodFilter = null;
+        $riwayatSelesai = collect();
+        $riwayatBelumBayar = collect();
+        $hitungTab = ['selesai' => 0, 'belum_bayar' => 0];
+        $hitungMetode = ['all' => 0, 'cash' => 0, 'qris' => 0];
 
-        return view('reservations.index', compact('reservations'));
+        if ($isAdminRiwayat) {
+            $activeTab = $request->query('tab') === 'belum-bayar' ? 'belum-bayar' : 'selesai';
+            $methodFilter = $request->query('metode');
+            if (! in_array($methodFilter, ['cash', 'qris'], true)) {
+                $methodFilter = null;
+            }
+
+            // Tab 1: Riwayat selesai yang sudah lunas (dibersihkan dari yang belum bayar)
+            $semuaSelesaiLunas = Reservation::with(['user', 'service', 'vehicle', 'review'])
+                ->where('status', 'selesai')
+                ->where('payment_status', 'paid')
+                ->orderByDesc('tanggal')
+                ->orderByDesc('jam')
+                ->get();
+
+            // Tab 2: Bukti riwayat orang yang belum bayar / belum divalidasi (Cash maupun QRIS)
+            $semuaBelumBayar = Reservation::with(['user', 'service', 'vehicle', 'review'])
+                ->where('payment_status', '!=', 'paid')
+                ->orderByDesc('tanggal')
+                ->orderByDesc('jam')
+                ->get();
+
+            $hitungTab = [
+                'selesai' => $semuaSelesaiLunas->count(),
+                'belum_bayar' => $semuaBelumBayar->count(),
+            ];
+
+            $sumberAktif = $activeTab === 'belum-bayar' ? $semuaBelumBayar : $semuaSelesaiLunas;
+
+            $hitungMetode = [
+                'all' => $sumberAktif->count(),
+                'cash' => $sumberAktif->filter(fn ($r) => $r->payment_method === 'cash')->count(),
+                'qris' => $sumberAktif->filter(fn ($r) => $r->payment_method !== 'cash')->count(),
+            ];
+
+            $filterByMethod = fn ($col) => match ($methodFilter) {
+                'cash' => $col->filter(fn ($r) => $r->payment_method === 'cash')->values(),
+                'qris' => $col->filter(fn ($r) => $r->payment_method !== 'cash')->values(),
+                default => $col,
+            };
+
+            $riwayatSelesai = $filterByMethod($semuaSelesaiLunas);
+            $riwayatBelumBayar = $filterByMethod($semuaBelumBayar);
+
+            // Reservasi pribadi admin yang sudah lunas & masih aktif (belum selesai)
+            $reservations = $user->isOwner()
+                ? collect()
+                : Reservation::with(['service', 'vehicle', 'review'])
+                    ->where('user_id', $user->id)
+                    ->where('payment_status', 'paid')
+                    ->where('status', '!=', 'selesai')
+                    ->orderByDesc('tanggal')
+                    ->orderByDesc('jam')
+                    ->get();
+        } else {
+            $reservations = Reservation::with(['service', 'vehicle', 'review'])
+                ->where('user_id', $user->id)
+                ->orderByDesc('tanggal')
+                ->orderByDesc('jam')
+                ->get();
+        }
+
+        return view('reservations.index', compact(
+            'reservations',
+            'isAdminRiwayat',
+            'activeTab',
+            'riwayatSelesai',
+            'riwayatBelumBayar',
+            'methodFilter',
+            'hitungTab',
+            'hitungMetode'
+        ));
     }
 
     /** Form ubah jadwal (hanya saat status masih menunggu dan maksimal 3x). */
@@ -280,9 +371,10 @@ class ReservationController extends Controller
     /** Halaman nota tagihan & scan QRIS sebelum/saat pembayaran. */
     public function pembayaran(Request $request, Reservation $reservation)
     {
-        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+        $user = $request->user();
+        abort_unless((int) $reservation->user_id === (int) $user->id || $user->canAccessAdminPanel(), 403);
 
-        if ($request->filled('order_id') && $reservation->payment_status === 'unpaid' && $reservation->midtrans_order_id) {
+        if (! $user->isOwner() && $request->filled('order_id') && $reservation->payment_status === 'unpaid' && $reservation->midtrans_order_id) {
             try {
                 $res = $this->midtrans->getTransactionStatus($reservation->midtrans_order_id);
                 $this->terapkanStatusBayar($reservation, $res->transaction_status ?? null, $res->fraud_status ?? null);
@@ -301,10 +393,10 @@ class ReservationController extends Controller
     public function nota(Request $request, Reservation $reservation)
     {
         $user = $request->user();
-        abort_unless((int) $reservation->user_id === (int) $user->id || $user->isAdmin(), 403);
+        abort_unless((int) $reservation->user_id === (int) $user->id || $user->canAccessAdminPanel(), 403);
 
         if ($reservation->payment_status !== 'paid') {
-            return redirect()->route($user->isAdmin() ? 'admin.reservasi' : 'riwayat')
+            return redirect()->route($user->canAccessAdminPanel() ? 'admin.reservasi' : 'riwayat')
                 ->with('error', 'Nota hanya tersedia untuk reservasi yang sudah lunas.');
         }
 
@@ -316,7 +408,8 @@ class ReservationController extends Controller
     /** Buat (ulang) pembayaran QRIS untuk reservasi belum dibayar atau QR kedaluwarsa. */
     public function bayar(Request $request, Reservation $reservation)
     {
-        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+        $user = $request->user();
+        abort_unless((int) $reservation->user_id === (int) $user->id || $user->isAdmin(), 403);
 
         if (! in_array($reservation->payment_status, ['unpaid', 'expired'], true)
             || ! in_array($reservation->status, ['menunggu', 'dikonfirmasi'], true)) {
@@ -326,11 +419,17 @@ class ReservationController extends Controller
         $buatUlang = $reservation->payment_status === 'expired';
 
         if (! $buatUlang && $reservation->snap_token) {
+            if ($reservation->payment_method !== 'qris') {
+                $reservation->update(['payment_method' => 'qris']);
+            }
+
             return redirect()->route('riwayat.pembayaran', $reservation)
                 ->with('ok', 'Nota pembayaran QRIS siap. Silakan scan QR untuk menyelesaikan pembayaran.');
         }
 
-        if ($this->buatSnapToken($reservation, $request->user(), $buatUlang)) {
+        $pemilik = $reservation->user ?? $user;
+
+        if ($this->buatSnapToken($reservation, $pemilik, $buatUlang)) {
             $pesan = $buatUlang
                 ? 'Kode QRIS baru berhasil dibuat. Silakan scan QR untuk menyelesaikan pembayaran.'
                 : 'Kode QRIS berhasil dibuat. Silakan scan QR untuk menyelesaikan pembayaran.';
@@ -361,7 +460,8 @@ class ReservationController extends Controller
     /** Cek status pembayaran langsung ke Midtrans (tanpa webhook, jadi jalan juga di localhost). */
     public function cekBayar(Request $request, Reservation $reservation)
     {
-        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+        $user = $request->user();
+        abort_unless((int) $reservation->user_id === (int) $user->id || $user->isAdmin(), 403);
 
         if ($reservation->payment_status === 'unpaid' && $reservation->midtrans_order_id) {
             try {
@@ -439,13 +539,19 @@ class ReservationController extends Controller
             : $reservation->kode;
 
         try {
-            $snapToken = $this->midtrans->createQrisSnapToken($orderId, $totalAmount, $user);
+            $snapToken = $this->midtrans->createQrisSnapToken(
+                $orderId,
+                $totalAmount,
+                $user,
+                route('riwayat.pembayaran', $reservation)
+            );
 
             $reservation->update([
                 'midtrans_order_id' => $orderId,
                 'total_amount' => $totalAmount,
                 'snap_token' => $snapToken,
                 'payment_status' => 'unpaid',
+                'payment_method' => 'qris',
             ]);
 
             return true;

@@ -13,10 +13,18 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // Akun contoh (ganti password admin sebelum online!)
+        // Akun staf & contoh (ganti password sebelum online!)
         User::updateOrCreate(['email' => 'admin@ledspeed.test'], [
-            'name' => 'Admin LED Speed', 'phone' => '081200000000',
-            'password' => Hash::make('admin12345'), 'role' => 'admin',
+            'name' => 'Admin Utama LED Speed', 'username' => 'admin', 'phone' => '081200000000',
+            'password' => Hash::make('admin12345'), 'role' => User::ROLE_ADMIN,
+        ]);
+        User::updateOrCreate(['email' => 'admin.reservasi@ledspeed.test'], [
+            'name' => 'Admin Reservasi LED Speed', 'username' => 'admin_reservasi', 'phone' => '081200000001',
+            'password' => Hash::make('admin12345'), 'role' => User::ROLE_ADMIN_RESERVASI,
+        ]);
+        User::updateOrCreate(['email' => 'owner@ledspeed.test'], [
+            'name' => 'Owner LED Speed', 'username' => 'owner', 'phone' => '081200000002',
+            'password' => Hash::make('owner12345'), 'role' => User::ROLE_OWNER,
         ]);
         $budi = User::updateOrCreate(['email' => 'budi@example.test'], [
             'name' => 'Budi Santoso', 'phone' => '081234567890',

@@ -62,10 +62,14 @@
           <h3>Sudah pernah servis di sini?</h3>
           <p class="note" style="margin:.4rem 0 1rem">Masuk ke akun Anda untuk menulis ulasan, memberi rating bintang, dan mengunggah foto bukti hasil servis.</p>
           <a class="btn link" href="{{ route('login') }}">Masuk untuk menulis ulasan</a>
-        @elseif(auth()->user()->isAdmin())
-          <h3>Mode Admin</h3>
-          <p class="note" style="margin:.4rem 0 1rem">Anda login sebagai admin. Kelola visibilitas dan balas komentar pelanggan dari panel Admin Ulasan.</p>
-          <a class="btn link" href="{{ route('admin.ulasan') }}">Buka Panel Balas Ulasan</a>
+        @elseif(auth()->user()->canAccessAdminPanel())
+          <h3>{{ auth()->user()->isOwner() ? 'Mode Owner' : 'Mode Admin' }}</h3>
+          <p class="note" style="margin:.4rem 0 1rem">
+            {{ auth()->user()->isOwner()
+              ? 'Anda login sebagai Owner (hanya lihat). Pantau seluruh ulasan pelanggan melalui Panel Ulasan.'
+              : 'Anda login sebagai admin. Kelola visibilitas dan balas komentar pelanggan dari panel Admin Ulasan.' }}
+          </p>
+          <a class="btn link" href="{{ route('admin.ulasan') }}">{{ auth()->user()->isOwner() ? 'Lihat Panel Ulasan' : 'Buka Panel Balas Ulasan' }}</a>
         @elseif($selesaiReservations->isEmpty())
           <h3>Tulis ulasan Anda</h3>
           <p class="note" style="margin:.4rem 0 1rem">Ulasan dapat dikirim setelah Anda memiliki reservasi servis berstatus <b>Selesai</b>.</p>

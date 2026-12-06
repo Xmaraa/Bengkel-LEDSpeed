@@ -45,48 +45,67 @@ Route::middleware('auth')->group(function () {
     Route::post('/lengkapi-data', [AuthController::class, 'savePhone'])->name('phone.simpan');
 
     Route::middleware(EnsurePhone::class)->group(function () {
-        Route::get('/reservasi', [ReservationController::class, 'create'])->name('reservasi.create');
-        Route::get('/reservasi/slots', [ReservationController::class, 'slots'])->name('reservasi.slots');
-        Route::post('/reservasi', [ReservationController::class, 'store'])->name('reservasi.store');
-
+        // Riwayat, nota & detail pembayaran dapat dilihat juga oleh Owner (mode lihat saja)
         Route::get('/riwayat', [ReservationController::class, 'index'])->name('riwayat');
-        Route::get('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'editSchedule'])->name('riwayat.jadwal.edit');
-        Route::patch('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'updateSchedule'])->name('riwayat.jadwal.update');
         Route::get('/riwayat/{reservation}/pembayaran', [ReservationController::class, 'pembayaran'])->name('riwayat.pembayaran');
         Route::get('/riwayat/{reservation}/nota', [ReservationController::class, 'nota'])->name('riwayat.nota');
-        Route::patch('/riwayat/{reservation}/batal', [ReservationController::class, 'cancel'])->name('riwayat.batal');
-        Route::post('/riwayat/{reservation}/bayar', [ReservationController::class, 'bayar'])->name('riwayat.bayar');
-        Route::post('/riwayat/{reservation}/cek-bayar', [ReservationController::class, 'cekBayar'])->name('riwayat.cek');
-        Route::post('/ulasan', [ReviewController::class, 'storeFromPage'])->name('ulasan.kirim');
-        Route::post('/riwayat/{reservation}/ulasan', [ReviewController::class, 'store'])->name('ulasan.simpan');
-        Route::delete('/riwayat/{reservation}/ulasan', [ReviewController::class, 'destroy'])->name('ulasan.hapus');
+
+        // Owner tidak boleh membuat/mengubah/membatalkan reservasi maupun mengirim ulasan
+        Route::middleware(EnsureRole::class.':pelanggan,admin,admin_reservasi')->group(function () {
+            Route::get('/reservasi', [ReservationController::class, 'create'])->name('reservasi.create');
+            Route::get('/reservasi/slots', [ReservationController::class, 'slots'])->name('reservasi.slots');
+            Route::post('/reservasi', [ReservationController::class, 'store'])->name('reservasi.store');
+
+            Route::get('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'editSchedule'])->name('riwayat.jadwal.edit');
+            Route::patch('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'updateSchedule'])->name('riwayat.jadwal.update');
+            Route::patch('/riwayat/{reservation}/batal', [ReservationController::class, 'cancel'])->name('riwayat.batal');
+            Route::post('/riwayat/{reservation}/bayar', [ReservationController::class, 'bayar'])->name('riwayat.bayar');
+            Route::post('/riwayat/{reservation}/cek-bayar', [ReservationController::class, 'cekBayar'])->name('riwayat.cek');
+            Route::post('/ulasan', [ReviewController::class, 'storeFromPage'])->name('ulasan.kirim');
+            Route::post('/riwayat/{reservation}/ulasan', [ReviewController::class, 'store'])->name('ulasan.simpan');
+            Route::delete('/riwayat/{reservation}/ulasan', [ReviewController::class, 'destroy'])->name('ulasan.hapus');
+        });
     });
 });
 
-// Admin
-Route::middleware(['auth', EnsureRole::class.':admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('/reservasi', [AdminReservationController::class, 'index'])->name('reservasi');
-    Route::patch('/reservasi/{reservation}/status', [AdminReservationController::class, 'updateStatus'])->name('reservasi.status');
-    Route::patch('/reservasi/{reservation}/bayar-cash', [AdminReservationController::class, 'markPaidCash'])->name('reservasi.cash');
-    Route::delete('/reservasi/{reservation}', [AdminReservationController::class, 'destroy'])->name('reservasi.hapus');
+// Panel Admin & Monitoring Owner
+Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
+    // 1. Reservasi & Ulasan: bisa dilihat Admin Utama, Admin Reservasi, dan Owner (Owner hanya lihat)
+    Route::middleware(EnsureRole::class.':admin,admin_reservasi,owner')->group(function () {
+        Route::get('/reservasi', [AdminReservationController::class, 'index'])->name('reservasi');
+        Route::get('/ulasan', [AdminReviewController::class, 'index'])->name('ulasan');
+    });
 
-    Route::get('/ulasan', [AdminReviewController::class, 'index'])->name('ulasan');
-    Route::patch('/ulasan/{review}/balas', [AdminReviewController::class, 'reply'])->name('ulasan.balas');
-    Route::patch('/ulasan/{review}', [AdminReviewController::class, 'toggle'])->name('ulasan.toggle');
-    Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('ulasan.hapus');
+    // Mutasi Reservasi & Ulasan: hanya Admin Utama & Admin Reservasi (Owner tidak bisa ubah/hapus)
+    Route::middleware(EnsureRole::class.':admin,admin_reservasi')->group(function () {
+        Route::patch('/reservasi/{reservation}/status', [AdminReservationController::class, 'updateStatus'])->name('reservasi.status');
+        Route::patch('/reservasi/{reservation}/bayar-cash', [AdminReservationController::class, 'markPaidCash'])->name('reservasi.cash');
+        Route::delete('/reservasi/{reservation}', [AdminReservationController::class, 'destroy'])->name('reservasi.hapus');
 
-    Route::get('/layanan', [AdminServiceController::class, 'index'])->name('layanan');
-    Route::post('/layanan', [AdminServiceController::class, 'store'])->name('layanan.simpan');
-    Route::get('/layanan/{service}/edit', [AdminServiceController::class, 'edit'])->name('layanan.edit');
-    Route::put('/layanan/{service}', [AdminServiceController::class, 'update'])->name('layanan.update');
-    Route::patch('/layanan/{service}', [AdminServiceController::class, 'toggle'])->name('layanan.toggle');
-    Route::delete('/layanan/{service}', [AdminServiceController::class, 'destroy'])->name('layanan.hapus');
+        Route::patch('/ulasan/{review}/balas', [AdminReviewController::class, 'reply'])->name('ulasan.balas');
+        Route::patch('/ulasan/{review}', [AdminReviewController::class, 'toggle'])->name('ulasan.toggle');
+        Route::delete('/ulasan/{review}', [AdminReviewController::class, 'destroy'])->name('ulasan.hapus');
+    });
 
-    Route::get('/produk', [AdminProductController::class, 'index'])->name('produk');
-    Route::post('/produk', [AdminProductController::class, 'store'])->name('produk.simpan');
-    Route::get('/produk/{product}/edit', [AdminProductController::class, 'edit'])->name('produk.edit');
-    Route::put('/produk/{product}', [AdminProductController::class, 'updateFull'])->name('produk.update.full');
-    Route::patch('/produk/{product}', [AdminProductController::class, 'update'])->name('produk.update');
-    Route::patch('/produk/{product}/status', [AdminProductController::class, 'toggle'])->name('produk.toggle');
-    Route::delete('/produk/{product}', [AdminProductController::class, 'destroy'])->name('produk.hapus');
+    // 2. Layanan & Produk: bisa dilihat Admin Utama & Owner (Admin Reservasi tidak bisa kelola produk/layanan)
+    Route::middleware(EnsureRole::class.':admin,owner')->group(function () {
+        Route::get('/layanan', [AdminServiceController::class, 'index'])->name('layanan');
+        Route::get('/produk', [AdminProductController::class, 'index'])->name('produk');
+    });
+
+    // Mutasi Layanan & Produk: hanya Admin Utama (Admin Reservasi & Owner tidak bisa tambah/edit/hapus)
+    Route::middleware(EnsureRole::class.':admin')->group(function () {
+        Route::post('/layanan', [AdminServiceController::class, 'store'])->name('layanan.simpan');
+        Route::get('/layanan/{service}/edit', [AdminServiceController::class, 'edit'])->name('layanan.edit');
+        Route::put('/layanan/{service}', [AdminServiceController::class, 'update'])->name('layanan.update');
+        Route::patch('/layanan/{service}', [AdminServiceController::class, 'toggle'])->name('layanan.toggle');
+        Route::delete('/layanan/{service}', [AdminServiceController::class, 'destroy'])->name('layanan.hapus');
+
+        Route::post('/produk', [AdminProductController::class, 'store'])->name('produk.simpan');
+        Route::get('/produk/{product}/edit', [AdminProductController::class, 'edit'])->name('produk.edit');
+        Route::put('/produk/{product}', [AdminProductController::class, 'updateFull'])->name('produk.update.full');
+        Route::patch('/produk/{product}', [AdminProductController::class, 'update'])->name('produk.update');
+        Route::patch('/produk/{product}/status', [AdminProductController::class, 'toggle'])->name('produk.toggle');
+        Route::delete('/produk/{product}', [AdminProductController::class, 'destroy'])->name('produk.hapus');
+    });
 });

@@ -13,7 +13,7 @@ class Product extends Model
         'sparepart' => 'Sparepart',
     ];
 
-    protected $fillable = ['kategori', 'merek', 'nama', 'spesifikasi', 'harga', 'is_active', 'foto'];
+    protected $fillable = ['kategori', 'merek', 'nama', 'spesifikasi', 'deskripsi', 'harga', 'is_active', 'foto'];
 
     protected function casts(): array
     {

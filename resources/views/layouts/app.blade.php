@@ -15,7 +15,10 @@
   $tiktokUrl = 'https://www.tiktok.com/@ledspeed9th?_r=1&_t=ZS-9BwlkJ0EBmC';
   $gmapsUrl = 'https://maps.app.goo.gl/5xihvaeztJssq1am6';
   $isAuth = auth()->check();
-  $isAdmin = $isAuth && auth()->user()->isAdmin();
+  $authUser = auth()->user();
+  $isStaff = $isAuth && $authUser->canAccessAdminPanel();
+  $isSuperAdmin = $isAuth && $authUser->isSuperAdmin();
+  $isOwner = $isAuth && $authUser->isOwner();
   $ic = [
     'home' => 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
     'bag' => 'M18 6h-2a4 4 0 00-8 0H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V8a2 2 0 00-2-2zm-6-2a2 2 0 012 2h-4a2 2 0 012-2z',
@@ -31,16 +34,22 @@
   $icon = fn ($n) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'.$ic[$n].'"/></svg>';
 
   // [label, ikon, route, pola aktif, label pendek]
-  $nav = [['Beranda','home','home','home','Beranda'], ['Layanan','list','layanan','layanan','Layanan'], ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi']];
-  if ($isAuth && ! $isAdmin) $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
-  if (! $isAdmin) $nav[] = ['Ulasan','star','ulasan','ulasan','Ulasan'];
-  if ($isAdmin) {
-    $nav[] = ['Admin','shield','admin.reservasi','admin.reservasi*','Admin'];
-    $nav[] = ['Kelola Layanan','build','admin.layanan','admin.layanan*','Kelola'];
-    $nav[] = ['Kelola Produk','bag','admin.produk','admin.produk*','Produk'];
+  $nav = [['Beranda','home','home','home','Beranda']];
+  if (! $isOwner) {
+    $nav[] = ['Layanan','list','layanan','layanan','Layanan'];
+    $nav[] = ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi'];
+  }
+  if ($isAuth) $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
+  if (! $isStaff) $nav[] = ['Ulasan','star','ulasan','ulasan','Ulasan'];
+  if ($isStaff) {
+    $nav[] = [$isOwner ? 'Panel Owner' : 'Admin','shield','admin.reservasi','admin.reservasi*',$isOwner ? 'Owner' : 'Admin'];
+    if ($isSuperAdmin || $isOwner) {
+      $nav[] = [$isOwner ? 'Data Layanan' : 'Kelola Layanan','build','admin.layanan','admin.layanan*','Layanan'];
+      $nav[] = [$isOwner ? 'Data Produk' : 'Kelola Produk','bag','admin.produk','admin.produk*','Produk'];
+    }
     $nav[] = ['Ulasan','star','admin.ulasan','admin.ulasan*','Ulasan'];
   }
-  $bottom = collect($nav)->reject(fn ($i) => $isAdmin && in_array($i[2], ['layanan', 'reservasi.create']))->values();
+  $bottom = collect($nav)->reject(fn ($i) => $isStaff && in_array($i[2], ['layanan', 'reservasi.create']))->values();
 @endphp
 
 <header class="top"><div class="bar">

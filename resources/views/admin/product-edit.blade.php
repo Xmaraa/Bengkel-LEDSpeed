@@ -17,6 +17,10 @@
     <div><label for="nama">Nama produk</label><input id="nama" name="nama" value="{{ old('nama', $product->nama) }}" required></div>
     <div><label for="spesifikasi">Ukuran / spesifikasi</label><input id="spesifikasi" name="spesifikasi" value="{{ old('spesifikasi', $product->spesifikasi) }}"></div>
     <div><label for="harga">Harga (Rp)</label><input id="harga" name="harga" type="number" min="0" step="1000" value="{{ old('harga', $product->harga) }}" required></div>
+    <div style="flex:1 1 100%">
+      <label for="deskripsi">Deskripsi produk (opsional)</label>
+      <textarea id="deskripsi" name="deskripsi" rows="3" maxlength="1000" placeholder="Jelaskan keunggulan, kecocokan motor, atau detail produk...">{{ old('deskripsi', $product->deskripsi) }}</textarea>
+    </div>
     <div>
       <label for="foto">Foto produk (JPG/PNG/WebP, maks 2 MB)</label>
       @if($product->foto)<img src="{{ asset($product->foto) }}" alt="" style="display:block;width:96px;height:96px;object-fit:cover;border-radius:8px;margin:.3rem 0">@endif

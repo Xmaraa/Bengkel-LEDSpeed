@@ -24,6 +24,7 @@ class ProductController extends Controller
             'merek' => ['required', 'string', 'max:60'],
             'nama' => ['required', 'string', 'max:120'],
             'spesifikasi' => ['nullable', 'string', 'max:120'],
+            'deskripsi' => ['nullable', 'string', 'max:1000'],
             'harga' => ['required', 'integer', 'min:0'],
         ]);
         Product::create($data);
@@ -43,6 +44,7 @@ class ProductController extends Controller
             'merek' => ['required', 'string', 'max:60'],
             'nama' => ['required', 'string', 'max:120'],
             'spesifikasi' => ['nullable', 'string', 'max:120'],
+            'deskripsi' => ['nullable', 'string', 'max:1000'],
             'harga' => ['required', 'integer', 'min:0'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [

@@ -8,9 +8,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureRole
 {
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        abort_unless($request->user()?->role === $role, 403, 'Anda tidak punya akses ke halaman ini.');
+        abort_unless(in_array($request->user()?->role, $roles, true), 403, 'Anda tidak punya akses ke halaman ini.');
 
         return $next($request);
     }

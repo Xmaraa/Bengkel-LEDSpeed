@@ -22,6 +22,7 @@ class ServiceController extends Controller
             'nama' => ['required', 'string', 'max:100'],
             'kategori' => ['required', Rule::in(array_keys(Service::KATEGORI))],
             'harga' => ['required', 'integer', 'min:0'],
+            'deskripsi' => ['nullable', 'string', 'max:1000'],
         ]);
         Service::create($data);
 
@@ -39,6 +40,7 @@ class ServiceController extends Controller
             'nama' => ['required', 'string', 'max:100'],
             'kategori' => ['required', Rule::in(array_keys(Service::KATEGORI))],
             'harga' => ['required', 'integer', 'min:0'],
+            'deskripsi' => ['nullable', 'string', 'max:1000'],
         ]);
         $service->update($data);
 

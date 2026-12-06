@@ -3,7 +3,7 @@
 @section('content')
 @php
   $waktuBayar = $reservation->paid_at ?? $reservation->updated_at;
-  $kembaliUrl = auth()->user()->isAdmin() ? route('admin.reservasi') : route('riwayat');
+  $kembaliUrl = auth()->user()->canAccessAdminPanel() ? route('admin.reservasi') : route('riwayat');
 @endphp
 
 <div class="nota-wrap">
