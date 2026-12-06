@@ -52,6 +52,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/riwayat', [ReservationController::class, 'index'])->name('riwayat');
         Route::get('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'editSchedule'])->name('riwayat.jadwal.edit');
         Route::patch('/riwayat/{reservation}/ubah-jadwal', [ReservationController::class, 'updateSchedule'])->name('riwayat.jadwal.update');
+        Route::get('/riwayat/{reservation}/pembayaran', [ReservationController::class, 'pembayaran'])->name('riwayat.pembayaran');
         Route::get('/riwayat/{reservation}/nota', [ReservationController::class, 'nota'])->name('riwayat.nota');
         Route::patch('/riwayat/{reservation}/batal', [ReservationController::class, 'cancel'])->name('riwayat.batal');
         Route::post('/riwayat/{reservation}/bayar', [ReservationController::class, 'bayar'])->name('riwayat.bayar');

@@ -481,4 +481,89 @@ class WorkshopFeaturesTest extends TestCase
         $this->assertSame('11:00', $r->fresh()->jam);
         $this->assertSame(3, $r->fresh()->reschedule_count);
     }
+
+    public function test_konfirmasi_pesanan_dan_halaman_nota_pembayaran_qris(): void
+    {
+        $pelanggan = $this->buatUser('pelanggan', 'qris-user@example.test');
+        $orangLain = $this->buatUser('pelanggan', 'other-user@example.test');
+        $service = Service::create([
+            'nama' => 'Tune Up Injeksi',
+            'kategori' => 'spesial',
+            'harga' => 175000,
+            'is_active' => true,
+        ]);
+
+        // Halaman /reservasi memiliki modal konfirmasi pesanan sebelum lanjut bayar
+        $this->actingAs($pelanggan)
+            ->get(route('reservasi.create'))
+            ->assertOk()
+            ->assertSee('id="rsvConfirmModal"', false)
+            ->assertSee('Buat Reservasi')
+            ->assertSee('Pesan Sekarang!');
+
+        // Mock Midtrans Snap token saat buat reservasi baru
+        $mock = Mockery::mock(MidtransService::class);
+        $mock->shouldReceive('createQrisSnapToken')
+            ->once()
+            ->andReturn('snap-token-nota-999');
+        $this->app->instance(MidtransService::class, $mock);
+
+        $hariKerja = now()->addDay();
+        while ($hariKerja->isSunday()) {
+            $hariKerja->addDay();
+        }
+
+        // Submit reservasi langsung mengarahkan ke halaman nota pembayaran QRIS
+        $storeRes = $this->actingAs($pelanggan)->post(route('reservasi.store'), [
+            'jenis' => 'motor',
+            'plat' => 'L 9988 XY',
+            'service_id' => $service->id,
+            'tanggal' => $hariKerja->toDateString(),
+            'jam' => '10:00',
+            'keluhan' => 'Tarikan agak berat',
+        ]);
+
+        $r = Reservation::where('user_id', $pelanggan->id)->latest('id')->firstOrFail();
+        $storeRes->assertRedirect(route('riwayat.pembayaran', $r));
+
+        // Halaman riwayat mengarahkan tombol Bayar QRIS ke halaman nota pembayaran
+        $this->actingAs($pelanggan)
+            ->get(route('riwayat'))
+            ->assertOk()
+            ->assertSee(route('riwayat.pembayaran', $r), false)
+            ->assertSee('Bayar QRIS');
+
+        // Pelanggan lain tidak boleh membuka halaman pembayaran milik orang lain
+        $this->actingAs($orangLain)
+            ->get(route('riwayat.pembayaran', $r))
+            ->assertForbidden();
+
+        // Halaman nota pembayaran menampilkan detail lengkap + area embed QRIS
+        $this->actingAs($pelanggan)
+            ->get(route('riwayat.pembayaran', $r))
+            ->assertOk()
+            ->assertSee($r->kode)
+            ->assertSee('Tune Up Injeksi')
+            ->assertSee('L 9988 XY')
+            ->assertSee('Rp175.000')
+            ->assertSee('BELUM DIBAYAR')
+            ->assertSee('Rincian Pembayaran')
+            ->assertSee('Instruksi Pembayaran')
+            ->assertSee('data-snap-token="snap-token-nota-999"', false)
+            ->assertSee('Cek Status Pembayaran');
+
+        // Setelah lunas, halaman pembayaran menampilkan status LUNAS dan tautan nota cetak
+        $r->update([
+            'payment_status' => 'paid',
+            'payment_method' => 'qris',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($pelanggan)
+            ->get(route('riwayat.pembayaran', $r))
+            ->assertOk()
+            ->assertSee('LUNAS')
+            ->assertSee('Pembayaran Lunas')
+            ->assertSee(route('riwayat.nota', $r), false);
+    }
 }

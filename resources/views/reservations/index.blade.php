@@ -21,7 +21,7 @@
           <a class="btn sm ghost link" href="{{ route('riwayat.nota', $r) }}">Lihat / Cetak Nota</a>
         @elseif($r->payment_status === 'unpaid' && in_array($r->status, ['menunggu', 'dikonfirmasi']))
           @if($r->snap_token)
-            <button class="btn sm" type="button" data-snap-token="{{ $r->snap_token }}" data-cek-url="{{ route('riwayat.cek', $r) }}">Bayar QRIS</button>
+            <a class="btn sm link" href="{{ route('riwayat.pembayaran', $r) }}">Bayar QRIS</a>
             <form method="POST" action="{{ route('riwayat.cek', $r) }}">
               @csrf
               <button class="btn sm ghost" type="submit">Cek status</button>
@@ -99,33 +99,3 @@
   @endforelse
 </div>
 @endsection
-
-@push('scripts')
-<script src="{{ config('services.midtrans.is_production') ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}"
-        data-client-key="{{ config('services.midtrans.client_key') }}"></script>
-<script>
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-snap-token]');
-    if (!btn) return;
-
-    const csrf = document.querySelector('meta[name="csrf-token"]').content;
-    let sudah = false;
-    // Tanya status ke server (yang bertanya ke Midtrans), lalu muat ulang halaman.
-    const segarkan = () => {
-      if (sudah) return;
-      sudah = true;
-      fetch(btn.dataset.cekUrl, {
-        method: 'POST',
-        headers: { 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-      }).finally(() => location.reload());
-    };
-
-    snap.pay(btn.dataset.snapToken, {
-      onSuccess: segarkan,
-      onPending: segarkan,
-      onError: segarkan,
-      onClose: segarkan,
-    });
-  });
-</script>
-@endpush

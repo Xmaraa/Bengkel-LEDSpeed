@@ -8,6 +8,8 @@
   $servicesJson = $services->map(fn ($s) => [
       'id' => $s->id,
       'kategori' => $s->kategori === 'spesial' ? 'spesial' : 'umum',
+      'nama' => $s->nama,
+      'harga' => (int) $s->harga,
       'label' => $s->nama.' – Rp'.number_format($s->harga, 0, ',', '.'),
   ])->values();
 @endphp
@@ -70,10 +72,77 @@
     <input type="hidden" name="jam" id="jam" value="{{ old('jam') }}">
     <label for="keluhan">Keluhan (opsional)</label>
     <textarea id="keluhan" name="keluhan" maxlength="500" placeholder="Contoh: mesin kasar saat dingin">{{ old('keluhan') }}</textarea>
-    @if($errors->any())<p class="err" role="alert">{{ $errors->first() }}</p>@endif
+    <p class="err" id="formErr" role="alert">@if($errors->any()){{ $errors->first() }}@endif</p>
     <button class="btn" type="submit">Kirim reservasi</button>
   </form>
 </div>
+
+{{-- Modal konfirmasi pesanan sebelum lanjut ke halaman nota & scan QRIS --}}
+<dialog class="rsv-confirm-modal" id="rsvConfirmModal" aria-labelledby="rsvConfirmTitle">
+  <div class="rsv-confirm-in">
+    <div class="rsv-confirm-ico" aria-hidden="true">
+      <span class="rsv-dot d1"></span>
+      <span class="rsv-dot d2"></span>
+      <span class="rsv-dot d3"></span>
+      <span class="rsv-dot d4"></span>
+      <div class="rsv-check-circle">
+        <svg viewBox="0 0 24 24"><path d="M9.55 17.65L4.3 12.4l1.4-1.4 3.85 3.85 8.75-8.75 1.4 1.4-10.15 10.15z"/></svg>
+      </div>
+    </div>
+
+    <h3 id="rsvConfirmTitle">Buat Reservasi</h3>
+    <p class="rsv-confirm-sub">Pastikan data kendaraan dan layanan yang Anda pilih valid dan sesuai.</p>
+
+    <dl class="rsv-confirm-list">
+      <div>
+        <dt>Pelanggan</dt>
+        <dd>{{ auth()->user()->name }}</dd>
+      </div>
+      <div>
+        <dt>No. HP</dt>
+        <dd>{{ auth()->user()->phone ?: '–' }}</dd>
+      </div>
+      <div>
+        <dt>Kendaraan</dt>
+        <dd id="cfKendaraan">–</dd>
+      </div>
+      <div>
+        <dt>Kategori</dt>
+        <dd id="cfKategori">–</dd>
+      </div>
+      <div>
+        <dt>Layanan</dt>
+        <dd id="cfLayanan">–</dd>
+      </div>
+      <div>
+        <dt>Jadwal Servis</dt>
+        <dd id="cfJadwal">–</dd>
+      </div>
+      <div id="cfKeluhanRow" hidden>
+        <dt>Keluhan</dt>
+        <dd id="cfKeluhan">–</dd>
+      </div>
+      <div>
+        <dt>Pembayaran</dt>
+        <dd>QRIS (OVO, DANA, GoPay, ShopeePay, M-Banking)</dd>
+      </div>
+      <div class="is-total">
+        <dt>Total Pembayaran</dt>
+        <dd id="cfTotal">–</dd>
+      </div>
+    </dl>
+
+    <label class="rsv-confirm-agree">
+      <input type="checkbox" id="rsvConfirmAgree" checked>
+      <span>Dengan mengklik <b>Pesan Sekarang</b>, saya memastikan data reservasi &amp; jadwal sudah sesuai.</span>
+    </label>
+
+    <div class="rsv-confirm-acts">
+      <button type="button" class="btn" id="rsvConfirmSubmit">Pesan Sekarang!</button>
+      <button type="button" class="btn ghost" id="rsvConfirmCancel">Batalkan</button>
+    </div>
+  </div>
+</dialog>
 @endsection
 
 @push('scripts')
@@ -110,6 +179,119 @@
       pick.querySelectorAll('[data-kat]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
       renderOptions(kat, '');
     });
+
+    const form = document.getElementById('form');
+    const modal = document.getElementById('rsvConfirmModal');
+    const errEl = document.getElementById('formErr');
+    const agreeEl = document.getElementById('rsvConfirmAgree');
+    const submitBtn = document.getElementById('rsvConfirmSubmit');
+    const cancelBtn = document.getElementById('rsvConfirmCancel');
+
+    if (form && modal && typeof modal.showModal === 'function') {
+      const formatRupiah = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+      const formatTanggal = (iso) => {
+        const parts = String(iso || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        try {
+          return new Intl.DateTimeFormat('id-ID', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          }).format(dt);
+        } catch (e) {
+          return iso;
+        }
+      };
+
+      const setErr = (msg, focusEl) => {
+        if (errEl) errEl.textContent = msg;
+        if (focusEl && typeof focusEl.focus === 'function') focusEl.focus();
+      };
+
+      form.addEventListener('submit', (e) => {
+        if (form.dataset.confirmed === '1') return;
+
+        const platEl = document.getElementById('plat');
+        const tglEl = document.getElementById('tgl');
+        const jamEl = document.getElementById('jam');
+        const keluhanEl = document.getElementById('keluhan');
+
+        const plat = (platEl?.value || '').trim().toUpperCase();
+        const serviceId = select.value;
+        const tanggal = tglEl?.value || '';
+        const jam = jamEl?.value || '';
+        const keluhan = (keluhanEl?.value || '').trim();
+
+        if (!plat) {
+          e.preventDefault();
+          setErr('Isi plat nomor kendaraan.', platEl);
+          return;
+        }
+        if (!serviceId) {
+          e.preventDefault();
+          setErr('Pilih layanan terlebih dahulu.', select);
+          return;
+        }
+        if (!tanggal) {
+          e.preventDefault();
+          setErr('Pilih tanggal servis.', tglEl);
+          return;
+        }
+        if (!jam) {
+          e.preventDefault();
+          setErr('Pilih jam yang masih tersedia.', document.getElementById('slots'));
+          return;
+        }
+
+        const svc = allServices.find((s) => String(s.id) === String(serviceId));
+        if (!svc) return;
+
+        e.preventDefault();
+        setErr('');
+
+        document.getElementById('cfKendaraan').textContent = 'Motor · ' + plat;
+        document.getElementById('cfKategori').textContent = svc.kategori === 'spesial' ? 'Layanan Khusus' : 'Layanan Umum';
+        document.getElementById('cfLayanan').textContent = svc.nama;
+        document.getElementById('cfJadwal').textContent = formatTanggal(tanggal) + ', pukul ' + jam + ' WIB';
+        document.getElementById('cfTotal').textContent = formatRupiah(svc.harga);
+
+        const keluhanRow = document.getElementById('cfKeluhanRow');
+        if (keluhan) {
+          document.getElementById('cfKeluhan').textContent = keluhan;
+          keluhanRow.hidden = false;
+        } else {
+          keluhanRow.hidden = true;
+        }
+
+        if (agreeEl) agreeEl.checked = true;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Pesan Sekarang!';
+        }
+
+        modal.showModal();
+      });
+
+      agreeEl?.addEventListener('change', () => {
+        if (submitBtn) submitBtn.disabled = !agreeEl.checked;
+      });
+
+      cancelBtn?.addEventListener('click', () => modal.close());
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.close();
+      });
+
+      submitBtn?.addEventListener('click', () => {
+        if (agreeEl && !agreeEl.checked) return;
+        form.dataset.confirmed = '1';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Memproses…';
+        form.submit();
+      });
+    }
   })();
 </script>
 <script src="{{ asset('js/reservasi.js') }}"></script>

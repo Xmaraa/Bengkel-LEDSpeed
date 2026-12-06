@@ -127,14 +127,14 @@ class ReservationController extends Controller
             return back()->withErrors(['jam' => 'Slot baru saja penuh. Pilih jam lain.'])->withInput();
         }
 
-        // Buat Snap Token QRIS. Kalau gagal, reservasi tetap tersimpan dan bisa dibayar nanti.
+        // Buat Snap Token QRIS, lalu arahkan ke halaman nota pembayaran QRIS.
         if ($this->buatSnapToken($reservation, $user)) {
-            return redirect()->route('riwayat')
-                ->with('ok', "Reservasi {$reservation->kode} terkirim. Klik \"Bayar QRIS\" untuk menyelesaikan pembayaran.");
+            return redirect()->route('riwayat.pembayaran', $reservation)
+                ->with('ok', "Reservasi {$reservation->kode} berhasil dibuat. Silakan scan QRIS di bawah ini untuk menyelesaikan pembayaran.");
         }
 
-        return redirect()->route('riwayat')
-            ->with('error', "Reservasi {$reservation->kode} tersimpan, tetapi pembayaran QRIS belum bisa dibuat. Klik \"Buat pembayaran\" untuk mencoba lagi.");
+        return redirect()->route('riwayat.pembayaran', $reservation)
+            ->with('error', "Reservasi {$reservation->kode} tersimpan, tetapi pembayaran QRIS belum bisa dibuat. Klik \"Buat Kode QRIS\" untuk mencoba lagi.");
     }
 
     /** Riwayat milik pelanggan yang sedang login. */
@@ -277,6 +277,26 @@ class ReservationController extends Controller
             ->with('ok', "Jadwal {$reservation->kode} berhasil diubah ke {$tgl->translatedFormat('l, j F Y')} pukul {$data['jam']} WIB (sisa kesempatan ubah jadwal: {$sisa}x).");
     }
 
+    /** Halaman nota tagihan & scan QRIS sebelum/saat pembayaran. */
+    public function pembayaran(Request $request, Reservation $reservation)
+    {
+        abort_unless((int) $reservation->user_id === (int) $request->user()->id, 403);
+
+        if ($request->filled('order_id') && $reservation->payment_status === 'unpaid' && $reservation->midtrans_order_id) {
+            try {
+                $res = $this->midtrans->getTransactionStatus($reservation->midtrans_order_id);
+                $this->terapkanStatusBayar($reservation, $res->transaction_status ?? null, $res->fraud_status ?? null);
+                $reservation->refresh();
+            } catch (\Throwable $e) {
+                // Abaikan jika transaksi belum tercatat di Midtrans.
+            }
+        }
+
+        $reservation->load(['user', 'vehicle', 'service']);
+
+        return view('reservations.pembayaran', compact('reservation'));
+    }
+
     /** Bukti pembayaran / nota yang bisa dicetak (hanya untuk reservasi lunas). */
     public function nota(Request $request, Reservation $reservation)
     {
@@ -306,15 +326,16 @@ class ReservationController extends Controller
         $buatUlang = $reservation->payment_status === 'expired';
 
         if (! $buatUlang && $reservation->snap_token) {
-            return back()->with('ok', 'Pembayaran sudah dibuat. Klik "Bayar QRIS".');
+            return redirect()->route('riwayat.pembayaran', $reservation)
+                ->with('ok', 'Nota pembayaran QRIS siap. Silakan scan QR untuk menyelesaikan pembayaran.');
         }
 
         if ($this->buatSnapToken($reservation, $request->user(), $buatUlang)) {
             $pesan = $buatUlang
-                ? 'Pembayaran baru dibuat. Klik "Bayar QRIS" untuk menyelesaikan pembayaran.'
-                : 'Pembayaran dibuat. Klik "Bayar QRIS".';
+                ? 'Kode QRIS baru berhasil dibuat. Silakan scan QR untuk menyelesaikan pembayaran.'
+                : 'Kode QRIS berhasil dibuat. Silakan scan QR untuk menyelesaikan pembayaran.';
 
-            return back()->with('ok', $pesan);
+            return redirect()->route('riwayat.pembayaran', $reservation)->with('ok', $pesan);
         }
 
         return back()->with('error', 'Pembayaran QRIS belum bisa dibuat. Coba lagi beberapa saat.');
