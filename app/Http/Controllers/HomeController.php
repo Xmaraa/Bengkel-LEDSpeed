@@ -11,17 +11,37 @@ class HomeController extends Controller
 {
     public function index()
     {
-        $all = Service::where('is_active', true)->orderBy('harga')->get();
+        $all = Service::where('is_active', true)
+            ->withReviewStats()
+            ->withCount([
+                'reservations as total_booking' => fn ($q) => $q->whereNotIn('status', ['ditolak', 'dibatalkan']),
+            ])
+            ->orderBy('harga')
+            ->get();
+
         $pakets = $all->filter(fn ($s) => ($s->kategori ?? 'umum') === 'umum' && filled($s->fitur))->values();
         $services = $all->reject(fn ($s) => ($s->kategori ?? 'umum') === 'umum' && filled($s->fitur))->values();
 
-        $produk = Product::active()->orderBy('harga')->get()
-            ->groupBy('kategori')
-            ->map(fn ($items) => $items->take(3));
+        // Rekomendasi dinamis berdasarkan top rating ulasan & popularitas jumlah booking
+        $rekomendasi = $all
+            ->sortByDesc(function (Service $s) {
+                $avg = (float) ($s->reviews_avg_rating ?? 0);
+                $revCount = (int) ($s->reviews_count ?? 0);
+                $bookings = (int) ($s->total_booking ?? 0);
+                $hasActivity = ($revCount > 0 || $bookings > 0) ? 1000 : 0;
+
+                return $hasActivity + ($avg * 25) + ($revCount * 8) + ($bookings * 6) + ($s->populer ? 15 : 0);
+            })
+            ->take(3)
+            ->values();
+
+        $allProduk = Product::active()->orderBy('harga')->get();
+        $produkCount = $allProduk->groupBy('kategori')->map->count();
+        $produk = $allProduk->groupBy('kategori')->map(fn ($items) => $items->take(4));
 
         $brands = Product::active()->whereNotNull('merek')->distinct()->orderBy('merek')->pluck('merek');
 
-        return view('home', compact('services', 'pakets', 'produk', 'brands'));
+        return view('home', compact('services', 'pakets', 'rekomendasi', 'produk', 'produkCount', 'brands'));
     }
 
     /** Daftar layanan lengkap terbagi 2 bagian: Layanan Umum dan Layanan Spesial. */

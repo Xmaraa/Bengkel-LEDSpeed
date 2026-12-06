@@ -1026,4 +1026,103 @@ class WorkshopFeaturesTest extends TestCase
             'nama' => 'X', 'kategori' => 'umum', 'harga' => 10000,
         ])->assertForbidden();
     }
+
+    public function test_tamu_membuka_reservasi_melihat_peringatan_login_dan_kembali_setelah_masuk(): void
+    {
+        $service = Service::create(['nama' => 'Tune Up Harian', 'kategori' => 'umum', 'harga' => 150000, 'is_active' => true]);
+        $pelanggan = $this->buatUser('pelanggan', 'tamu-rsv@example.test');
+
+        $url = route('reservasi.create', ['service' => $service->id]);
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Peringatan · Login Diperlukan')
+            ->assertSee('Silakan masuk akun terlebih dahulu')
+            ->assertSee('Masuk ke Halaman Login')
+            ->assertSee(route('login'), false)
+            ->assertSee('Tune Up Harian')
+            ->assertDontSee('Kirim reservasi');
+
+        $this->post(route('login.proses'), [
+            'email' => $pelanggan->email,
+            'password' => 'password123',
+        ])->assertRedirect($url);
+    }
+
+    public function test_konsistensi_navbar_untuk_keempat_aktor(): void
+    {
+        $pelanggan = $this->buatUser(User::ROLE_PELANGGAN, 'nav-plg@test.local');
+        $adminUtama = $this->buatUser(User::ROLE_ADMIN, 'nav-adm@test.local');
+        $adminRes = $this->buatUser(User::ROLE_ADMIN_RESERVASI, 'nav-admres@test.local');
+        $owner = $this->buatUser(User::ROLE_OWNER, 'nav-own@test.local');
+
+        // 1. Pelanggan: ada menu Produk di navbar utama, tanpa ikon keranjang duplikat
+        $this->actingAs($pelanggan)->get(route('home'))
+            ->assertOk()
+            ->assertSee('>Produk</a>', false)
+            ->assertSee('>Reservasi</a>', false)
+            ->assertSee('>Riwayat</a>', false)
+            ->assertDontSee('Katalog Produk Publik')
+            ->assertDontSee('Panel Admin');
+
+        // 2. Admin Utama: Panel Admin, Kelola Layanan, Kelola Produk, Reservasi, Riwayat, tanpa duplikasi Layanan publik di dnav
+        $this->actingAs($adminUtama)->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee('>Panel Admin</a>', false)
+            ->assertSee('>Kelola Layanan</a>', false)
+            ->assertSee('>Kelola Produk</a>', false)
+            ->assertSee('>Reservasi</a>', false)
+            ->assertSee('Katalog Produk Publik');
+
+        // 3. Admin Reservasi: Panel Admin, Reservasi, Riwayat, Ulasan; tanpa Kelola Layanan/Produk
+        $this->actingAs($adminRes)->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee('>Panel Admin</a>', false)
+            ->assertSee('>Reservasi</a>', false)
+            ->assertSee('>Riwayat</a>', false)
+            ->assertDontSee('Kelola Layanan')
+            ->assertDontSee('Kelola Produk');
+
+        // 4. Owner: Panel Owner, Data Layanan, Data Produk, Riwayat; tanpa tautan Reservasi di navbar maupun footer
+        $this->actingAs($owner)->get(route('admin.reservasi'))
+            ->assertOk()
+            ->assertSee('>Panel Owner</a>', false)
+            ->assertSee('>Data Layanan</a>', false)
+            ->assertSee('>Data Produk</a>', false)
+            ->assertSee('>Riwayat</a>', false)
+            ->assertDontSee('>Reservasi</a>', false);
+    }
+
+    public function test_beranda_menampilkan_rekomendasi_berdasarkan_rating_dan_popularitas(): void
+    {
+        $pelanggan = $this->buatUser(User::ROLE_PELANGGAN, 'rec-plg@test.local');
+
+        $svcBiasa = Service::create(['nama' => 'Layanan Biasa', 'kategori' => 'umum', 'harga' => 50000, 'is_active' => true]);
+        $svcTopRating = Service::create(['nama' => 'Upgrade CVT Juara', 'kategori' => 'spesial', 'harga' => 450000, 'is_active' => true]);
+        $svcPopuler = Service::create(['nama' => 'Ganti Oli Favorit', 'kategori' => 'umum', 'harga' => 85000, 'is_active' => true]);
+
+        // Beri rating 5 pada Upgrade CVT Juara
+        $r1 = $this->buatReservasi($pelanggan, $svcTopRating, ['status' => 'selesai', 'payment_status' => 'paid']);
+        Review::create([
+            'reservation_id' => $r1->id,
+            'user_id' => $pelanggan->id,
+            'service_id' => $svcTopRating->id,
+            'rating' => 5,
+            'komentar' => 'Tarikan jadi super enteng!',
+            'is_visible' => true,
+        ]);
+
+        // Beri 2 booking pada Ganti Oli Favorit
+        $this->buatReservasi($pelanggan, $svcPopuler, ['status' => 'selesai', 'payment_status' => 'paid', 'jam' => '09:00']);
+        $this->buatReservasi($pelanggan, $svcPopuler, ['status' => 'dikonfirmasi', 'payment_status' => 'paid', 'jam' => '10:00']);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('id="rekomendasi"', false)
+            ->assertSee('Layanan terpopuler')
+            ->assertSee('Upgrade CVT Juara')
+            ->assertSee('Rating Tertinggi')
+            ->assertSee('Ganti Oli Favorit')
+            ->assertSee('2× dibooking');
+    }
 }

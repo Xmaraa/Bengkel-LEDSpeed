@@ -1,27 +1,35 @@
 @extends('layouts.app')
 @section('title', 'Riwayat')
+@section('main_class', 'wide')
 @section('content')
 @if($isAdminRiwayat ?? false)
   @php
     $canManage = auth()->user()->canManageReservations();
     $isOwner = auth()->user()->isOwner();
   @endphp
-  <div class="adm-sec-head" style="margin-top:0">
-    <div>
-      <h2>{{ $activeTab === 'belum-bayar' ? 'Riwayat belum dibayar / belum divalidasi' : 'Riwayat reservasi selesai' }}</h2>
-      <p class="note" style="margin:.25rem 0 0">
-        @if($activeTab === 'belum-bayar')
-          Daftar bukti reservasi yang belum lunas (Cash maupun QRIS).{{ $canManage ? ' Gunakan tombol Validasi Cash jika pelanggan sudah membayar tunai di kasir namun lupa divalidasi.' : ' (Mode Owner: hanya lihat).' }}
-        @else
-          Semua reservasi berstatus <b>Selesai</b> dan sudah <b>Lunas</b> dipindahkan dari Panel Admin ke sini.
-        @endif
-      </p>
+  <section class="ly-head ly-hero">
+    @include('partials.hero-media')
+    <div class="wrap rv-head-row">
+      <div>
+        <p class="eyebrow">{{ $isOwner ? 'Mode Owner · Hanya Lihat' : 'Arsip Operasional' }}</p>
+        <h1>{{ $activeTab === 'belum-bayar' ? 'Riwayat belum dibayar / belum divalidasi' : 'Riwayat reservasi selesai' }}</h1>
+        <p class="lead">
+          @if($activeTab === 'belum-bayar')
+            Bukti transaksi Cash maupun QRIS yang belum lunas.{{ $canManage ? ' Validasi tunai langsung dari tombol di tabel.' : '' }}
+          @else
+            Arsip reservasi berstatus Selesai dan Lunas dari Panel Admin.
+          @endif
+        </p>
+      </div>
+      <a class="btn sm ghost-dark link" href="{{ route('admin.reservasi') }}">&larr; {{ $isOwner ? 'Panel Owner' : 'Panel Admin' }}</a>
     </div>
-    <a class="btn sm ghost link" href="{{ route('admin.reservasi') }}">&larr; {{ $isOwner ? 'Kembali ke Panel Owner' : 'Kembali ke Panel Admin' }}</a>
-  </div>
+  </section>
+
+  <section class="rv-body">
+  <div class="wrap">
 
   {{-- Tab utama Riwayat Admin: Selesai (Lunas) vs Belum Dibayar --}}
-  <div class="adm-filters">
+  <div class="adm-filters" style="margin-top:0">
     <div class="adm-filter" role="tablist" aria-label="Kategori riwayat admin">
       <span class="adm-filter-lbl">Kategori riwayat:</span>
       <div class="chips">
@@ -52,7 +60,7 @@
 
   @if($activeTab === 'belum-bayar')
     <div class="rsv-warn" role="note" style="margin:.4rem 0 1rem">
-      <b>Arsip Bukti Belum Dibayar:</b> Transaksi yang belum dibayar (baik Cash maupun QRIS) tidak ditampilkan di Panel Admin maupun di Riwayat Selesai, namun tetap disimpan di sini agar jika kasir lupa memvalidasi pembayaran Cash, bukti reservasi tetap tersedia dan bisa langsung divalidasi.
+      <b>Arsip belum lunas:</b> Menyimpan bukti transaksi Cash/QRIS yang belum tervalidasi agar tetap bisa dicek dan ditandai lunas sewaktu-waktu.
     </div>
 
     <div class="card scroll">
@@ -175,8 +183,22 @@
     <div class="list" style="margin-top:.8rem">
   @endif
 @else
-<h2>Riwayat reservasi</h2>
-<div class="list" style="margin-top:1rem">
+<section class="ly-head ly-hero">
+  @include('partials.hero-media')
+  <div class="wrap rv-head-row">
+    <div>
+      <p class="eyebrow">LED Speed #9thGarage</p>
+      <h1>Riwayat <span>Reservasi</span></h1>
+      <p class="lead">Pantau status pengerjaan, ubah jadwal, cetak nota, atau beri ulasan servis motor Anda.</p>
+    </div>
+    @unless(auth()->user()->isOwner())
+      <a class="btn sm link" href="{{ route('reservasi.create') }}">+ Buat reservasi</a>
+    @endunless
+  </div>
+</section>
+<section class="rv-body">
+<div class="wrap">
+<div class="list">
 @endif
 @if(!($isAdminRiwayat ?? false) || $reservations->isNotEmpty())
   @forelse($reservations as $r)
@@ -281,4 +303,6 @@
   @endforelse
 </div>
 @endif
+</div>
+</section>
 @endsection

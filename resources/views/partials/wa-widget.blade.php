@@ -1,5 +1,5 @@
 @php
-  $waNumber = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6281200000000'));
+  $waNumber = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6282334226475'));
   if (str_starts_with($waNumber, '0')) {
     $waNumber = '62'.substr($waNumber, 1);
   }
@@ -25,12 +25,16 @@
     // Fallback aman bila tabel belum dimigrasi
   }
 
+  $waAiEnabled = filled(config('services.gemini.api_key'));
+
   $waBotConfig = [
     'number' => $waNumber,
     'csName' => $waCsName,
     'userName' => $waUserName,
     'kuota' => \App\Models\Reservation::KUOTA,
     'maxReschedule' => \App\Models\Reservation::MAX_UBAH_JADWAL,
+    'aiEnabled' => $waAiEnabled,
+    'chatUrl' => route('chat.ask'),
     'urls' => [
       'layanan' => route('layanan'),
       'spesial' => route('layanan').'#spesial',
@@ -57,7 +61,7 @@
         </span>
         <div>
           <strong class="wa-title">{{ $waCsName }}</strong>
-          <span class="wa-status"><i aria-hidden="true"></i>Siap membantu</span>
+          <span class="wa-status"><i aria-hidden="true"></i>Siap membantu{{ $waAiEnabled ? ' · Gemini AI' : '' }}</span>
         </div>
       </div>
       <div class="wa-head-acts">
@@ -131,9 +135,15 @@
   var form = document.getElementById('waForm');
   var input = document.getElementById('waInput');
 
-  var waNumber = cfg.number || root.dataset.waNumber || '6281200000000';
+  var waNumber = cfg.number || root.dataset.waNumber || '6282334226475';
   var waUser = cfg.userName || root.dataset.waUser || '';
   var urls = cfg.urls || {};
+  var chatUrl = cfg.chatUrl || '';
+  var aiEnabled = !!cfg.aiEnabled;
+  var csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var sendBtn = form ? form.querySelector('.wa-send') : null;
+  var chatHistory = [];
+  var isSending = false;
 
   function buildWaUrl(text) {
     var msg = (text || 'Halo CS LED Speed, saya ingin berkonsultasi.').trim();
@@ -358,14 +368,89 @@
     scrollToBottom();
   }
 
+  function showTyping() {
+    showThreadMode();
+    var wrap = document.createElement('div');
+    wrap.className = 'wa-msg wa-msg-bot wa-typing';
+    wrap.innerHTML = '<div class="wa-bubble"><span></span><span></span><span></span></div>';
+    threadEl.appendChild(wrap);
+    scrollToBottom();
+    return wrap;
+  }
+
+  function setSendingState(busy) {
+    isSending = busy;
+    if (sendBtn) sendBtn.disabled = busy;
+  }
+
+  function recordBotReply(userMsg, replyObj) {
+    var botText = typeof replyObj === 'string' ? replyObj : (replyObj && replyObj.text ? replyObj.text : '');
+    chatHistory.push({ role: 'user', text: userMsg });
+    if (botText) {
+      chatHistory.push({ role: 'model', text: botText });
+    }
+    if (chatHistory.length > 8) {
+      chatHistory = chatHistory.slice(-8);
+    }
+  }
+
   function handleAsk(rawMsg) {
     var msg = (rawMsg || '').trim();
-    if (!msg) return;
+    if (!msg || isSending) return;
     appendMessage('user', msg);
-    var reply = getBotReply(msg);
-    setTimeout(function () {
-      appendMessage('bot', reply);
-    }, 180);
+
+    if (!aiEnabled || !chatUrl || typeof fetch !== 'function') {
+      var localReply = getBotReply(msg);
+      setTimeout(function () {
+        appendMessage('bot', localReply);
+        recordBotReply(msg, localReply);
+      }, 180);
+      return;
+    }
+
+    setSendingState(true);
+    var typingEl = showTyping();
+
+    fetch(chatUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-CSRF-TOKEN': csrfToken
+      },
+      body: JSON.stringify({
+        message: msg,
+        history: chatHistory.slice(-6)
+      })
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+        if (data && data.ok && data.reply) {
+          var aiReply = {
+            text: data.reply,
+            actions: Array.isArray(data.actions) ? data.actions : []
+          };
+          appendMessage('bot', aiReply);
+          recordBotReply(msg, aiReply);
+        } else {
+          var fallbackReply = getBotReply(msg);
+          appendMessage('bot', fallbackReply);
+          recordBotReply(msg, fallbackReply);
+        }
+      })
+      .catch(function () {
+        if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl);
+        var fallbackReply = getBotReply(msg);
+        appendMessage('bot', fallbackReply);
+        recordBotReply(msg, fallbackReply);
+      })
+      .finally(function () {
+        setSendingState(false);
+      });
   }
 
   function setOpen(open) {
@@ -386,6 +471,7 @@
     emptyEl.hidden = false;
     resetBtn.hidden = true;
     bodyEl.classList.remove('has-chat');
+    chatHistory = [];
     input.focus();
   });
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\ServiceController as AdminServiceController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReservationController;
@@ -19,6 +20,8 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/layanan', [HomeController::class, 'layanan'])->name('layanan');
 Route::get('/produk', [HomeController::class, 'products'])->name('produk');
 Route::get('/ulasan', [ReviewController::class, 'index'])->name('ulasan');
+Route::get('/reservasi', [ReservationController::class, 'create'])->middleware(EnsurePhone::class)->name('reservasi.create');
+Route::post('/chat/ask', [ChatController::class, 'ask'])->middleware('throttle:20,1')->name('chat.ask');
 
 // Webhook Midtrans (dipanggil server Midtrans, bukan pengguna; bebas CSRF di bootstrap/app.php)
 Route::post('/midtrans/callback', [ReservationController::class, 'callback'])->name('midtrans.callback');
@@ -52,7 +55,6 @@ Route::middleware('auth')->group(function () {
 
         // Owner tidak boleh membuat/mengubah/membatalkan reservasi maupun mengirim ulasan
         Route::middleware(EnsureRole::class.':pelanggan,admin,admin_reservasi')->group(function () {
-            Route::get('/reservasi', [ReservationController::class, 'create'])->name('reservasi.create');
             Route::get('/reservasi/slots', [ReservationController::class, 'slots'])->name('reservasi.slots');
             Route::post('/reservasi', [ReservationController::class, 'store'])->name('reservasi.store');
 

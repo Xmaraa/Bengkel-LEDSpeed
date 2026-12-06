@@ -21,13 +21,15 @@
   $brandItems = collect($brands)->map(fn ($b) => ['nama' => $b, 'logo' => $logoFor($b)])->values();
   $rep = max(1, (int) ceil(8 / max(1, $brandItems->count())));
   $keluhan = [
-    ['Rem kurang pakem', 'Tuas atau pedal terasa dalam, rem berdecit, atau jarak pengereman jadi lebih panjang.', 'Servis rem', 'reservasi.create'],
-    ['Oli sudah lama', 'Mesin terasa lebih kasar dan panas karena oli sudah melewati jadwal penggantian.', 'Ganti oli', 'reservasi.create'],
-    ['Mesin kurang halus', 'Tarikan tersendat, putaran tidak stabil, atau tenaga terasa berkurang.', 'Tune up', 'reservasi.create'],
-    ['Setir bergetar', 'Setir atau bodi bergetar saat melaju, umumnya berkaitan dengan roda.', 'Spooring & balancing', 'reservasi.create'],
-    ['Ban sudah aus', 'Kembang ban menipis sehingga cengkeraman berkurang, terutama saat hujan.', 'Ganti ban', 'reservasi.create'],
-    ['Tarikan berat', 'Motor terasa berat dan kurang responsif, terutama saat tanjakan atau berboncengan.', 'Servis berkala', 'reservasi.create'],
+    ['Rem kurang pakem', 'Tuas rem terasa dalam, kampas berdecit, atau jarak pengereman mulai panjang.', 'Servis rem', 'reservasi.create'],
+    ['Oli sudah lewat jadwal', 'Mesin terasa lebih kasar, cepat panas, dan perpindahan gigi mulai keras.', 'Ganti oli', 'reservasi.create'],
+    ['Mesin brebet & kurang halus', 'Tarikan tersendat di putaran bawah, langsam tidak stabil, atau tenaga turun.', 'Tune up', 'reservasi.create'],
+    ['CVT gredeg & tarikan slip', 'Bodi bergetar saat akselerasi awal di kemacetan atau area CVT berisik.', 'Servis CVT', 'reservasi.create'],
+    ['Ban aus atau licin', 'Kembang ban mulai tipis sehingga cengkeraman berkurang terutama saat hujan.', 'Ganti ban', 'produk'],
+    ['Tarikan berat saat boncengan', 'Motor terasa ngos-ngosan di tanjakan dan konsumsi bensin jadi lebih boros.', 'Servis berkala', 'reservasi.create'],
   ];
+  $waHomeNum = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6282334226475'));
+  if (str_starts_with($waHomeNum, '0')) $waHomeNum = '62'.substr($waHomeNum, 1);
 @endphp
 
 {{-- HERO --}}
@@ -43,13 +45,14 @@
   </div>
   @endif
   <div class="wrap h-hero-in">
-    <div>
+    <div class="h-hero-copy">
       <p class="eyebrow">LED Speed #9thGarage</p>
-      <h1>Servis cepat.<br>Harga jelas.<br><span>Tanpa antre lama.</span></h1>
-      <p class="lead">Pilih jam servis lewat reservasi online, cek harga ban, oli, dan sparepart lewat ikon keranjang di pojok kanan atas, lalu pantau status pengerjaan dari akun Anda.</p>
+      <h1>Servis Motor &amp; Sparepart<br><span>Booking Online Tanpa Antre</span></h1>
+      <p class="lead">Pilih jam servis lewat reservasi online, cek harga ban, oli, dan sparepart di katalog produk sebelum datang, lalu pantau status pengerjaan dari akun Anda.</p>
       <div class="cta">
         <a class="btn link" href="{{ route('reservasi.create') }}">Reservasi sekarang</a>
         <a class="btn link ghost-dark" href="#layanan">Lihat layanan</a>
+        <a class="btn link ghost-dark" href="#produk">Lihat produk</a>
       </div>
     </div>
   </div>
@@ -58,10 +61,10 @@
 {{-- TRUST STRIP --}}
 <section class="h-trust" aria-label="Keunggulan">
   <ul class="wrap">
-    <li><b>Harga transparan</b><span>Daftar harga tampil sebelum Anda datang</span></li>
-    <li><b>Slot terjadwal</b><span>Pilih tanggal &amp; jam yang masih tersedia</span></li>
-    <li><b>Status real-time</b><span>Menunggu, Dikerjakan, Selesai</span></li>
-    <li><b>Bayar online</b><span>Lanjutkan pembayaran dari halaman Riwayat</span></li>
+    <li><b>Harga jelas di awal</b><span>Estimasi jasa &amp; suku cadang terbuka sebelum datang</span></li>
+    <li><b>Kuota 2 motor / jam</b><span>Pengerjaan lebih fokus tanpa menumpuk antrean</span></li>
+    <li><b>Pantau status servis</b><span>Update langsung dari Menunggu hingga Selesai</span></li>
+    <li><b>QRIS &amp; Tunai di bengkel</b><span>Bayar praktis via QRIS atau langsung di kasir</span></li>
   </ul>
 </section>
 
@@ -82,6 +85,69 @@
           @endforeach
         @endfor
       </ul>
+      @endforeach
+    </div>
+  </div>
+</section>
+@endif
+
+{{-- REKOMENDASI BERDASARKAN RATING & POPULARITAS --}}
+@if(($rekomendasi ?? collect())->count())
+<section class="h-sec" id="rekomendasi">
+  <div class="wrap">
+    <div class="h-prod-head">
+      <div>
+        <p class="eyebrow">Rekomendasi pelanggan</p>
+        <h2>Layanan terpopuler &amp; rating tertinggi</h2>
+        <p class="sub">Dipilih otomatis berdasarkan rating ulasan pelanggan dan jumlah reservasi terbanyak di bengkel.</p>
+      </div>
+      <a class="btn link ghost h-prod-all" href="{{ route('ulasan') }}">Lihat semua ulasan &rarr;</a>
+    </div>
+
+    <div class="rec-grid">
+      @foreach($rekomendasi as $idx => $rec)
+        @php
+          $rata = $rec->ratingRata();
+          $jmlUlas = $rec->jumlahUlasan();
+          $jmlBook = (int) ($rec->total_booking ?? 0);
+          if ($jmlUlas > 0 && $rata >= 4.5 && $idx === 0) {
+            $recTag = 'Rating Tertinggi';
+          } elseif ($jmlBook > 0) {
+            $recTag = 'Paling Populer';
+          } elseif ($jmlUlas > 0) {
+            $recTag = 'Rating '.$rata.'/5';
+          } else {
+            $recTag = 'Rekomendasi Garasi';
+          }
+        @endphp
+        <article class="card rec-card {{ $idx === 0 ? 'is-top' : '' }}">
+          <div class="rec-top">
+            <span class="rec-badge">{{ $recTag }}</span>
+            <span class="rec-kat">{{ $rec->kategoriLabel() }}</span>
+          </div>
+          <h3>{{ $rec->nama }}</h3>
+          <div class="rec-stats">
+            @if($jmlUlas > 0)
+              <span class="rec-rate">
+                @include('partials.stars', ['rating' => $rata])
+                <b>{{ number_format($rata, 1, ',', '') }}</b>
+                <small>({{ $jmlUlas }} ulasan)</small>
+              </span>
+            @else
+              <span class="rec-rate muted">Belum ada ulasan</span>
+            @endif
+            @if($jmlBook > 0)
+              <span class="rec-book">{{ $jmlBook }}× dibooking</span>
+            @endif
+          </div>
+          @if($rec->deskripsi)
+            <p class="rec-desc">{{ \Illuminate\Support\Str::limit($rec->deskripsi, 105) }}</p>
+          @endif
+          <div class="rec-foot">
+            <strong class="rec-price">Rp{{ number_format($rec->harga, 0, ',', '.') }}</strong>
+            <a class="btn sm link" href="{{ route('reservasi.create', ['service' => $rec->id]) }}">Booking</a>
+          </div>
+        </article>
       @endforeach
     </div>
   </div>
@@ -178,12 +244,55 @@
   </div>
 </section>
 
+{{-- KATALOG PRODUK --}}
+<section class="h-sec" id="produk">
+  <div class="wrap">
+    <div class="h-prod-head">
+      <div>
+        <p class="eyebrow">Produk &amp; suku cadang</p>
+        <h2>Ban, oli, dan sparepart</h2>
+        <p class="sub">Daftar harga produk motor yang tersedia di bengkel. Bisa langsung dipasang saat jadwal servis Anda.</p>
+      </div>
+      <a class="btn link ghost h-prod-all" href="{{ route('produk') }}">Lihat semua produk &rarr;</a>
+    </div>
+
+    <div class="cats">
+      @foreach(\App\Models\Product::KATEGORI as $key => $label)
+        @php $jml = ($produkCount[$key] ?? ($produk[$key] ?? collect())->count()); @endphp
+        <a class="card cat" href="{{ route('produk', ['kategori' => $key]) }}">
+          <h3>{{ $label }}</h3>
+          <p>{{ $jml ? $jml.' produk tersedia' : 'Segera hadir' }} &rarr;</p>
+        </a>
+      @endforeach
+    </div>
+
+    @php $adaProduk = $produk->flatten()->count() > 0; @endphp
+    @if($adaProduk)
+      @foreach(\App\Models\Product::KATEGORI as $key => $label)
+        @if(isset($produk[$key]) && $produk[$key]->count())
+        <div class="sec-head h-subhead">
+          <h3>{{ $label }}</h3>
+          <a href="{{ route('produk', ['kategori' => $key]) }}">Lihat semua &rarr;</a>
+        </div>
+        <div class="pr-grid">
+          @foreach($produk[$key] as $p)
+            @include('partials.product-card', ['p' => $p])
+          @endforeach
+        </div>
+        @endif
+      @endforeach
+    @else
+      <p class="empty" style="margin-top:1.2rem">Belum ada produk yang ditampilkan.</p>
+    @endif
+  </div>
+</section>
+
 {{-- KELUHAN UMUM --}}
 <section class="h-sec band">
   <div class="wrap">
-    <p class="eyebrow tagbox">Keluhan umum</p>
-    <h2 class="h-title">Kami punya <mark>solusinya</mark></h2>
-    <p class="sub">Masalah yang umum pada motor, yang kami tangani setiap hari.</p>
+    <p class="eyebrow tagbox">Keluhan harian motor</p>
+    <h2 class="h-title">Gejala yang paling sering <mark>masuk garasi</mark></h2>
+    <p class="sub">Kenali gejala umum pada motor harian sebelum merembet ke komponen lain.</p>
     <div class="h-issues">
       @foreach($keluhan as $i => [$judul, $desc, $tag, $rute])
         <a class="h-issue" href="{{ route($rute) }}">
@@ -226,10 +335,11 @@
 {{-- CTA --}}
 <section class="h-cta">
   <div class="wrap">
-    <h2>Jangan tunggu sampai mogok.</h2>
-    <p>Amankan jam servis Anda sekarang, gratis tanpa antre.</p>
+    <h2>Siap servis tanpa antre di garasi?</h2>
+    <p>Booking jam kedatangan sekarang atau konsultasi langsung dengan mekanik kami via WhatsApp (0823-3422-6475).</p>
     <div class="cta" style="justify-content:center">
       <a class="btn link light" href="{{ route('reservasi.create') }}">Reservasi sekarang</a>
+      <a class="btn link ghost-dark" href="https://wa.me/{{ $waHomeNum }}?text={{ rawurlencode('Halo LED Speed, saya mau tanya jadwal servis motor.') }}" target="_blank" rel="noopener noreferrer">Chat WhatsApp</a>
       <a class="btn link ghost-dark" href="https://maps.app.goo.gl/5xihvaeztJssq1am6" target="_blank" rel="noopener noreferrer">Lokasi Google Maps</a>
     </div>
   </div>

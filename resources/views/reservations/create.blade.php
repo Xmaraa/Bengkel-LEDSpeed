@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Reservasi')
+@section('main_class', 'wide')
 @section('content')
 @php
   $isAdmin = auth()->user()?->isAdmin();
@@ -7,6 +8,8 @@
   $selectedService = $services->firstWhere('id', (int) $selectedServiceId);
   $selectedKategori = $selectedService?->kategori === 'spesial' ? 'spesial' : 'umum';
   $selectedMethod = ($isAdmin && old('payment_method', 'qris') === 'cash') ? 'cash' : 'qris';
+  $waNum = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6282334226475'));
+  if (str_starts_with($waNum, '0')) $waNum = '62'.substr($waNum, 1);
   $servicesJson = $services->map(fn ($s) => [
       'id' => $s->id,
       'kategori' => $s->kategori === 'spesial' ? 'spesial' : 'umum',
@@ -15,24 +18,43 @@
       'label' => $s->nama.' – Rp'.number_format($s->harga, 0, ',', '.'),
   ])->values();
 @endphp
-<div class="hero">
-  <div>
-    <h1>Pilih jam servis. Garasi siap tancap gas.</h1>
-    <p class="lead">Booking layanan dan jadwal dalam satu form. Slot yang penuh otomatis tidak bisa dipilih.</p>
-    <ul class="facts">
-      <li><b>Senin–Sabtu</b>, 08.00–16.00 WIB</li>
-      <li><b>{{ \App\Models\Reservation::KUOTA }} motor</b> per jam (kuota slot)</li>
-      <li><b>Minggu</b> tutup</li>
+
+<section class="ly-head ly-hero">
+  @include('partials.hero-media')
+  <div class="wrap">
+    <p class="eyebrow">LED Speed #9thGarage</p>
+    <h1>Reservasi <span>Servis Motor</span></h1>
+    <p class="lead">Pilih layanan dan jam kedatangan dalam satu form. Slot yang penuh otomatis terkunci.</p>
+    <ul class="rv-facts">
+      <li><b>Senin–Sabtu</b><span>08.00–16.00 WIB</span></li>
+      <li><b>{{ \App\Models\Reservation::KUOTA }} motor / jam</b><span>Kuota pengerjaan</span></li>
+      <li><b>Minggu tutup</b><span>Libur operasional</span></li>
     </ul>
-    <div class="rsv-warn" role="note">
-      <b>Perhatian sebelum reservasi:</b>
-      <ul>
-        <li>Ubah tanggal atau sesi hanya dapat dilakukan saat status masih <b>Menunggu</b>, maksimal <b>{{ \App\Models\Reservation::MAX_UBAH_JADWAL }} kali</b> ganti sesi.</li>
-        <li>Pembayaran online melalui <b>QRIS</b>. Jika ingin membayar <b>Cash / Tunai</b>, hanya bisa dilakukan melalui <b>admin / langsung di bengkel</b>.</li>
-      </ul>
-    </div>
   </div>
-  <form class="card" id="form" method="POST" action="{{ route('reservasi.store') }}" novalidate>
+</section>
+
+<section class="rv-body">
+  <div class="wrap rv-layout">
+    <div class="rv-main">
+      @guest
+        <div class="card rsv-auth-gate" role="alert">
+          <div class="rsv-auth-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+          </div>
+          <span class="rsv-auth-badge">Peringatan · Login Diperlukan</span>
+          <h2>Silakan masuk akun terlebih dahulu</h2>
+          <p class="rsv-auth-desc">Untuk membuat reservasi servis, Anda harus masuk ke akun terlebih dahulu agar jadwal, data motor, nota, dan status pengerjaan tersimpan di halaman Riwayat.</p>
+          @if($selectedService)
+            <p class="rsv-auth-picked">Layanan dipilih: <b>{{ $selectedService->nama }}</b> (Rp{{ number_format($selectedService->harga, 0, ',', '.') }})</p>
+          @endif
+          <div class="rsv-auth-acts">
+            <a class="btn link" href="{{ route('login') }}">Masuk ke Halaman Login</a>
+            <a class="btn link ghost" href="{{ route('register') }}">Daftar Akun Baru</a>
+          </div>
+          <p class="note" style="margin:.9rem 0 0">Setelah berhasil login, Anda akan langsung diarahkan kembali ke halaman reservasi ini.</p>
+        </div>
+      @else
+      <form class="card rv-form" id="form" method="POST" action="{{ route('reservasi.store') }}" novalidate>
     @csrf
     <h2>Buat reservasi</h2>
     <p class="note" style="margin:.4rem 0 0">Atas nama <b>{{ auth()->user()->name }}</b> · {{ auth()->user()->phone }}</p>
@@ -87,11 +109,9 @@
       <input type="hidden" name="payment_method" id="payment_method" value="{{ $selectedMethod }}">
     @else
       <label>Metode pembayaran</label>
-      <div class="rsv-warn" role="note" style="margin:.25rem 0 0;padding:.7rem .85rem">
-        <b>QRIS (OVO, DANA, GoPay, ShopeePay, M-Banking)</b>
-        <p style="margin:.25rem 0 0;color:var(--muted);font-size:.86rem">
-          Jika ingin membayar <b>Cash / Tunai</b>, pembayaran hanya bisa dilakukan melalui <b>admin / langsung di bengkel</b>.
-        </p>
+      <div class="rsv-pay-note" role="note">
+        <b>QRIS</b> (OVO, DANA, GoPay, ShopeePay, M-Banking)
+        <small>Cash / Tunai hanya bisa dilakukan melalui <b>admin / langsung di bengkel</b>.</small>
       </div>
       <input type="hidden" name="payment_method" id="payment_method" value="qris">
     @endif
@@ -99,10 +119,33 @@
     <label for="keluhan">Keluhan (opsional)</label>
     <textarea id="keluhan" name="keluhan" maxlength="500" placeholder="Contoh: mesin kasar saat dingin">{{ old('keluhan') }}</textarea>
     <p class="err" id="formErr" role="alert">@if($errors->any()){{ $errors->first() }}@endif</p>
-    <button class="btn" type="submit">Kirim reservasi</button>
-  </form>
-</div>
+      <button class="btn" type="submit">Kirim reservasi</button>
+    </form>
+    @endguest
+    </div>
 
+    <aside class="rv-side">
+      <div class="rsv-warn" role="note" style="margin-top:0">
+        <b>Perhatian sebelum reservasi</b>
+        <ul>
+          <li>Ubah jadwal berlaku saat status <b>Menunggu</b>, maksimal <b>{{ \App\Models\Reservation::MAX_UBAH_JADWAL }} kali</b>.</li>
+          <li>Bayar online via <b>QRIS</b>; bayar <b>Cash</b> hanya bisa dilakukan melalui <b>admin / langsung di bengkel</b>.</li>
+        </ul>
+      </div>
+
+      <div class="card rv-help">
+        <h3>Butuh saran servis?</h3>
+        <p>Belum yakin paket mana yang cocok untuk motor Anda? Cek daftar layanan atau tanya mekanik via WhatsApp.</p>
+        <div class="rv-help-acts">
+          <a class="btn sm ghost link" href="{{ route('layanan') }}">Lihat daftar layanan</a>
+          <a class="btn sm link" href="https://wa.me/{{ $waNum }}?text={{ rawurlencode('Halo LED Speed, saya mau konsultasi sebelum reservasi.') }}" target="_blank" rel="noopener noreferrer">Tanya via WA</a>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+@auth
 {{-- Modal konfirmasi pesanan sebelum lanjut ke halaman nota & scan QRIS --}}
 <dialog class="rsv-confirm-modal" id="rsvConfirmModal" aria-labelledby="rsvConfirmTitle">
   <div class="rsv-confirm-in">
@@ -169,8 +212,10 @@
     </div>
   </div>
 </dialog>
+@endauth
 @endsection
 
+@auth
 @push('scripts')
 <script>
   (function () {
@@ -338,3 +383,4 @@
 </script>
 <script src="{{ asset('js/reservasi.js') }}"></script>
 @endpush
+@endauth

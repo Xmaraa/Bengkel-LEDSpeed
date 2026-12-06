@@ -3,7 +3,7 @@
   $cocok = $s->cocokList();
   $ulas = $ulasan[$s->id] ?? collect();
   $isSpesial = ($s->kategori ?? 'umum') === 'spesial';
-  $waNumber = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6281200000000'));
+  $waNumber = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6282334226475'));
   if (str_starts_with($waNumber, '0')) {
     $waNumber = '62'.substr($waNumber, 1);
   }

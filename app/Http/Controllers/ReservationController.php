@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Reservation;
 use App\Models\Service;
+use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\MidtransService;
 use Carbon\Carbon;
@@ -16,9 +17,21 @@ class ReservationController extends Controller
 {
     public function __construct(private readonly MidtransService $midtrans) {}
 
-    /** Form reservasi. */
-    public function create()
+    /** Form reservasi (tamu melihat pemberitahuan login terlebih dahulu). */
+    public function create(Request $request)
     {
+        $user = $request->user();
+
+        if ($user) {
+            abort_unless(
+                in_array($user->role, [User::ROLE_PELANGGAN, User::ROLE_ADMIN, User::ROLE_ADMIN_RESERVASI], true),
+                403,
+                'Anda tidak punya akses ke halaman ini.'
+            );
+        } else {
+            redirect()->setIntendedUrl($request->fullUrl());
+        }
+
         $services = Service::where('is_active', true)->orderBy('harga')->orderBy('nama')->get();
 
         return view('reservations.create', compact('services'));

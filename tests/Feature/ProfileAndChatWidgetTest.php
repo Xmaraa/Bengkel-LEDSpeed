@@ -6,6 +6,7 @@ use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ProfileAndChatWidgetTest extends TestCase
@@ -196,5 +197,59 @@ class ProfileAndChatWidgetTest extends TestCase
             ->assertSessionHas('ok');
 
         $this->assertTrue(Hash::check('passwordBaru88', $googleUser->fresh()->password));
+    }
+
+    public function test_chatbot_gemini_api_bekerja_aman_dan_fallback_saat_gagal(): void
+    {
+        config()->set('services.gemini.api_key', 'test-secret-gemini-key-999');
+        config()->set('services.gemini.model', 'gemini-2.5-flash');
+
+        Service::create(['nama' => 'Ganti Oli Mesin', 'kategori' => 'umum', 'harga' => 85000, 'is_active' => true]);
+
+        // Pastikan API key tidak pernah bocor ke HTML halaman publik
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertDontSee('test-secret-gemini-key-999')
+            ->assertSee('Gemini AI');
+
+        // Mock respons sukses dari Gemini API
+        Http::fake([
+            'https://generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => '**Halo!** Harga Ganti Oli Mesin mulai Rp85.000. Silakan booking di menu Reservasi.',
+                        ]],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $this->postJson(route('chat.ask'), [
+            'message' => 'Berapa harga ganti oli?',
+            'history' => [
+                ['role' => 'user', 'text' => 'Halo'],
+                ['role' => 'model', 'text' => 'Halo! Ada yang bisa dibantu?'],
+            ],
+        ])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'source' => 'gemini',
+                'reply' => 'Halo! Harga Ganti Oli Mesin mulai Rp85.000. Silakan booking di menu Reservasi.',
+            ])
+            ->assertJsonStructure(['actions' => [['label', 'href', 'kind']]]);
+
+        Http::assertSent(fn ($req) => $req->hasHeader('x-goog-api-key', 'test-secret-gemini-key-999'));
+
+        // Validasi pesan kosong ditolak
+        $this->postJson(route('chat.ask'), ['message' => ''])
+            ->assertUnprocessable();
+
+        // Jika API key kosong -> kembalikan sinyal fallback aman
+        config()->set('services.gemini.api_key', '');
+        $this->postJson(route('chat.ask'), ['message' => 'Halo'])
+            ->assertOk()
+            ->assertJson(['ok' => false, 'fallback' => true]);
     }
 }

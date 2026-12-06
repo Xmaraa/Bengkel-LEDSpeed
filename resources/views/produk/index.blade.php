@@ -3,17 +3,20 @@
 @section('main_class', 'wide')
 @section('content')
 @php
-  $whatsapp = '6281234569800';
+  $whatsapp = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6282334226475'));
+  if (str_starts_with($whatsapp, '0')) {
+    $whatsapp = '62'.substr($whatsapp, 1);
+  }
   $kat = \App\Models\Product::KATEGORI;
   $cur = $produk->currentPage(); $last = $produk->lastPage();
 @endphp
 
-<section class="ly-head">
+<section class="ly-head ly-hero">
+  @include('partials.hero-media')
   <div class="wrap">
-    <a class="ly-back" href="{{ route('home') }}">&larr; Kembali</a>
-    <p class="ly-kicker">Ban, oli &amp; sparepart</p>
-    <h1>Produk <mark>Pilihan</mark></h1>
-    <p class="lead">Ban, oli, dan sparepart untuk motor Anda. Lihat harga sebelum datang ke bengkel.</p>
+    <p class="eyebrow">LED Speed #9thGarage</p>
+    <h1>Daftar <span>Produk</span></h1>
+    <p class="lead">Ban, oli, dan sparepart untuk motor Anda. Cek spesifikasi dan harga transparan sebelum datang ke bengkel.</p>
   </div>
 </section>
 

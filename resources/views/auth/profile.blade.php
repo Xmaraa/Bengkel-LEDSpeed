@@ -89,39 +89,48 @@
       <label for="current_password">
         Password saat ini @if($user->google_id)<span style="font-weight:400;color:var(--muted)">(opsional untuk akun Google)</span>@endif
       </label>
-      <input
-        id="current_password"
-        name="current_password"
-        type="password"
-        @unless($user->google_id) required @endunless
-        autocomplete="current-password"
-      >
+      <div class="pw-wrap">
+        <input
+          id="current_password"
+          name="current_password"
+          type="password"
+          @unless($user->google_id) required @endunless
+          autocomplete="current-password"
+        >
+        @include('partials.pw-toggle')
+      </div>
       @if($errors->password->has('current_password'))
         <p class="err" role="alert">{{ $errors->password->first('current_password') }}</p>
       @endif
 
       <label for="password">Password baru (min. 8 karakter)</label>
-      <input
-        id="password"
-        name="password"
-        type="password"
-        required
-        minlength="8"
-        autocomplete="new-password"
-      >
+      <div class="pw-wrap">
+        <input
+          id="password"
+          name="password"
+          type="password"
+          required
+          minlength="8"
+          autocomplete="new-password"
+        >
+        @include('partials.pw-toggle')
+      </div>
       @if($errors->password->has('password'))
         <p class="err" role="alert">{{ $errors->password->first('password') }}</p>
       @endif
 
       <label for="password_confirmation">Ulangi password baru</label>
-      <input
-        id="password_confirmation"
-        name="password_confirmation"
-        type="password"
-        required
-        minlength="8"
-        autocomplete="new-password"
-      >
+      <div class="pw-wrap">
+        <input
+          id="password_confirmation"
+          name="password_confirmation"
+          type="password"
+          required
+          minlength="8"
+          autocomplete="new-password"
+        >
+        @include('partials.pw-toggle')
+      </div>
 
       <button class="btn" type="submit">Ubah password</button>
     </form>

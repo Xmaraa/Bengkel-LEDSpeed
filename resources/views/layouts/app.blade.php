@@ -7,13 +7,20 @@
 <meta name="theme-color" content="#9b0f17">
 <title>@yield('title', 'Reservasi') – LED Speed #9thGarage</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'light'}catch(e){}</script>
-<link rel="stylesheet" href="{{ asset('css/style.css') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset('css/style.css') }}?v=13">
 </head>
 <body class="@yield('body_class')">
 @php
   $instagramUrl = 'https://www.instagram.com/ledspeed_9th?lqvp=dHhmY2N0YW5jOGQ5';
   $tiktokUrl = 'https://www.tiktok.com/@ledspeed9th?_r=1&_t=ZS-9BwlkJ0EBmC';
   $gmapsUrl = 'https://maps.app.goo.gl/5xihvaeztJssq1am6';
+  $waFootNum = preg_replace('/\D+/', '', (string) config('services.whatsapp.number', '6282334226475'));
+  if (str_starts_with($waFootNum, '0')) $waFootNum = '62'.substr($waFootNum, 1);
+  $waFootDisplay = str_starts_with($waFootNum, '62') ? '0'.substr($waFootNum, 2) : $waFootNum;
+  $waFootDisplay = preg_replace('/^(\d{4})(\d{4})(\d+)$/', '$1-$2-$3', $waFootDisplay);
   $isAuth = auth()->check();
   $authUser = auth()->user();
   $isStaff = $isAuth && $authUser->canAccessAdminPanel();
@@ -35,21 +42,29 @@
 
   // [label, ikon, route, pola aktif, label pendek]
   $nav = [['Beranda','home','home','home','Beranda']];
-  if (! $isOwner) {
+  if (! $isStaff) {
     $nav[] = ['Layanan','list','layanan','layanan','Layanan'];
+    $nav[] = ['Produk','bag','produk','produk','Produk'];
     $nav[] = ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi'];
-  }
-  if ($isAuth) $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
-  if (! $isStaff) $nav[] = ['Ulasan','star','ulasan','ulasan','Ulasan'];
-  if ($isStaff) {
-    $nav[] = [$isOwner ? 'Panel Owner' : 'Admin','shield','admin.reservasi','admin.reservasi*',$isOwner ? 'Owner' : 'Admin'];
+    if ($isAuth) $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
+    $nav[] = ['Ulasan','star','ulasan','ulasan','Ulasan'];
+  } else {
+    if (! $isOwner) {
+      $nav[] = ['Reservasi','cal','reservasi.create','reservasi.*','Reservasi'];
+    }
+    $nav[] = [$isOwner ? 'Panel Owner' : 'Panel Admin','shield','admin.reservasi','admin.reservasi*',$isOwner ? 'Owner' : 'Admin'];
+    $nav[] = ['Riwayat','hist','riwayat','riwayat*','Riwayat'];
     if ($isSuperAdmin || $isOwner) {
       $nav[] = [$isOwner ? 'Data Layanan' : 'Kelola Layanan','build','admin.layanan','admin.layanan*','Layanan'];
       $nav[] = [$isOwner ? 'Data Produk' : 'Kelola Produk','bag','admin.produk','admin.produk*','Produk'];
     }
     $nav[] = ['Ulasan','star','admin.ulasan','admin.ulasan*','Ulasan'];
   }
-  $bottom = collect($nav)->reject(fn ($i) => $isStaff && in_array($i[2], ['layanan', 'reservasi.create']))->values();
+
+  // Menu bawah HP dibatasi maks 6 item agar tetap lega (logo kiri atas selalu menuju Beranda)
+  $bottom = collect($nav)
+    ->reject(fn ($i) => $isSuperAdmin && $i[2] === 'home')
+    ->values();
 @endphp
 
 <header class="top"><div class="bar">
@@ -67,22 +82,16 @@
       <a class="pill desk" href="{{ route('akun.edit') }}" @if(request()->routeIs('akun.*')) aria-current="page" @endif title="Pengaturan akun ({{ auth()->user()->username ? '@'.auth()->user()->username : auth()->user()->name }})">Akun</a>
       <a class="theme mob-only" href="{{ route('akun.edit') }}" @if(request()->routeIs('akun.*')) aria-current="page" @endif aria-label="Pengaturan Akun" title="Pengaturan Akun">{!! $icon('user') !!}</a>
       <form class="desk" method="POST" action="{{ route('logout') }}">@csrf<button class="pill" type="submit" title="{{ auth()->user()->name }}">Keluar</button></form>
+      <form class="mob-only" method="POST" action="{{ route('logout') }}">@csrf<button class="theme" type="submit" aria-label="Keluar" title="Keluar ({{ auth()->user()->name }})">{!! $icon('out') !!}</button></form>
     @else
-      <a class="pill desk" href="{{ route('login') }}">Masuk</a>
-      <a class="pill solid desk" href="{{ route('register') }}">Daftar</a>
+      <a class="pill desk" href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>Masuk</a>
+      <a class="pill solid desk" href="{{ route('register') }}" @if(request()->routeIs('register')) aria-current="page" @endif>Daftar</a>
     @endauth
-    <a class="theme" href="{{ route('produk') }}" @if(request()->routeIs('produk')) aria-current="page" @endif aria-label="Produk &amp; Harga" title="Produk &amp; Harga">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0020 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/></svg>
-    </a>
-    <a class="theme" href="{{ $instagramUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Instagram LED Speed (buka di tab baru)" title="Instagram">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.4" cy="6.6" r="1.2" fill="currentColor"/></svg>
-    </a>
-    <a class="theme" href="{{ $tiktokUrl }}" target="_blank" rel="noopener noreferrer" aria-label="TikTok LED Speed (buka di tab baru)" title="TikTok">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 5.82A4.28 4.28 0 0115.54 3h-3.09v12.4a2.59 2.59 0 01-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6a2.6 2.6 0 012.6-2.6c.27 0 .52.04.76.12V9.66a5.8 5.8 0 00-.76-.05A5.68 5.68 0 004.18 15.3 5.68 5.68 0 009.86 21a5.68 5.68 0 005.68-5.68V9.01a7.35 7.35 0 004.28 1.38V7.3a4.28 4.28 0 01-3.22-1.48z"/></svg>
-    </a>
-    <a class="theme" href="{{ $gmapsUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Lokasi Google Maps LED Speed (buka di tab baru)" title="Lokasi Google Maps">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>
-    </a>
+    @if($isStaff)
+      <a class="theme" href="{{ route('produk') }}" @if(request()->routeIs('produk')) aria-current="page" @endif aria-label="Katalog Produk Publik" title="Katalog Produk Publik">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0020 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/></svg>
+      </a>
+    @endif
     <button class="theme" id="themeBtn" type="button" aria-label="Ganti mode gelap / terang">
       <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 109 9c0-.5 0-1-.1-1.4A5.5 5.5 0 0113.4 3.1 9 9 0 0012 3z"/></svg>
       <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a5 5 0 100 10 5 5 0 000-10zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM1 11h3v2H1v-2zm19 0h3v2h-3v-2zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zm12.1 12.1l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1zM17.7 7.7l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1z"/></svg>
@@ -97,12 +106,17 @@
 </main>
 
 <footer class="foot"><div class="foot-in">
-  <a class="brand" href="{{ route('home') }}"><img src="{{ asset('assets/logo-light.png') }}?v=2" alt="LED Speed #9thGarage" width="843" height="160"></a>
-  <p>Senin–Sabtu, 08.00–16.00 WIB<br>Minggu tutup</p>
+  <div class="foot-brand">
+    <a class="brand" href="{{ route('home') }}"><img src="{{ asset('assets/logo-light.png') }}?v=2" alt="LED Speed #9thGarage" width="843" height="160"></a>
+    <p class="foot-meta">Senin–Sabtu, 08.00–16.00 WIB · Minggu tutup<br>WhatsApp: <a href="https://wa.me/{{ $waFootNum }}" target="_blank" rel="noopener noreferrer">{{ $waFootDisplay }}</a> · <a href="{{ $gmapsUrl }}" target="_blank" rel="noopener noreferrer">Lihat rute di Google Maps</a></p>
+  </div>
   <div class="foot-links">
-    <a href="{{ route('reservasi.create') }}">Reservasi</a>
+    <a href="{{ route('layanan') }}">Layanan</a>
+    <a href="{{ route('produk') }}">Produk</a>
+    @unless($isOwner)
+      <a href="{{ route('reservasi.create') }}">Reservasi</a>
+    @endunless
     <a href="{{ route('ulasan') }}">Ulasan</a>
-    <a href="{{ $gmapsUrl }}" target="_blank" rel="noopener noreferrer">Google Maps</a>
     <a href="{{ $instagramUrl }}" target="_blank" rel="noopener noreferrer">Instagram</a>
     <a href="{{ $tiktokUrl }}" target="_blank" rel="noopener noreferrer">TikTok</a>
   </div>
@@ -113,16 +127,14 @@
   @foreach($bottom as $i)
     <a href="{{ route($i[2]) }}" @if(request()->routeIs($i[3])) aria-current="page" @endif>{!! $icon($i[1]) !!}<span>{{ $i[4] }}</span></a>
   @endforeach
-  @auth
-    <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">{!! $icon('out') !!}<span>Keluar</span></button></form>
-  @else
+  @guest
     <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>{!! $icon('user') !!}<span>Masuk</span></a>
-  @endauth
+  @endguest
 </nav>
 
 @include('partials.wa-widget')
 
-<script>document.getElementById('themeBtn').addEventListener('click',function(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){}});</script>
+<script>document.getElementById('themeBtn').addEventListener('click',function(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){}});document.addEventListener('click',function(e){var b=e.target.closest('.pw-toggle');if(!b)return;var inp=b.parentElement&&b.parentElement.querySelector('input');if(!inp)return;var show=inp.type==='password';inp.type=show?'text':'password';b.setAttribute('aria-pressed',show?'true':'false');b.setAttribute('aria-label',show?'Sembunyikan password':'Lihat password');});</script>
 @stack('scripts')
 </body>
 </html>

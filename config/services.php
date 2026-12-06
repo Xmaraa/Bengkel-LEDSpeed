@@ -37,8 +37,13 @@ return [
     ],
 
     'whatsapp' => [
-        'number' => env('WHATSAPP_NUMBER', '6281200000000'),
+        'number' => env('WHATSAPP_NUMBER', '6282334226475'),
         'cs_name' => env('WHATSAPP_CS_NAME', 'CS LED Speed'),
+    ],
+
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     ],
 
 ];
