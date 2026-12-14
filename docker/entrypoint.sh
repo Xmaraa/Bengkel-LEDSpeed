@@ -73,5 +73,8 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 
+rm -f /etc/apache2/mods-enabled/mpm_event.* /etc/apache2/mods-enabled/mpm_worker.*
+a2enmod mpm_prefork >/dev/null 2>&1 || true
+
 echo "[entrypoint] Starting Apache on port ${PORT}..."
 exec apache2-foreground
